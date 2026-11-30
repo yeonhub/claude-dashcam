@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dashcam</title>
+    <link rel="icon" type="image/svg+xml" href="/player/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/player/icon-32.png" />
+    <link rel="apple-touch-icon" href="/player/icon-180.png" />
+    <link rel="manifest" href="/player/manifest.webmanifest" />
+    <meta name="theme-color" content="#16203a" />
+    <link rel="stylesheet" href="/player/styles.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand"><img class="brand-icon" src="/player/icon.svg" alt="" width="20" height="20" />dashcam</div>
+      <select id="rec-select" aria-label="Recording"></select>
+      <div id="chips" class="chips"></div>
+      <div class="spacer"></div>
+      <button id="help-btn" class="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+      <button id="settings-btn" class="icon-btn" title="Settings (S)" aria-label="Settings" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Recording">
+        <div class="video-wrap">
+          <video id="video" playsinline preload="auto" muted></video>
+          <div id="video-empty" class="video-empty" hidden>No video in this recording</div>
+        </div>
+        <div id="scrubber" class="scrubber" role="slider" aria-label="Seek" tabindex="0">
+          <div class="lanes" id="lanes"></div>
+          <div class="ticks" id="ticks"></div>
+          <div class="playhead" id="playhead"><span></span></div>
+          <div class="hover-tip" id="hover-tip" hidden></div>
+        </div>
+        <div class="controls">
+          <button id="play" class="ctl primary" title="Play / pause (Space)" aria-label="Play">▶</button>
+          <button id="back" class="ctl" title="Back 0.5s (←)">−0.5s</button>
+          <button id="fwd" class="ctl" title="Forward 0.5s (→)">+0.5s</button>
+          <button id="prev-ev" class="ctl" title="Previous event (K)">⟨ event</button>
+          <button id="next-ev" class="ctl" title="Next event (J)">event ⟩</button>
+          <button id="next-err" class="ctl danger" title="Next error (E)">next error</button>
+          <span id="clock" class="clock">0.00s</span>
+          <div class="spacer"></div>
+          <label class="ctl-label">Speed
+            <select id="speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+          <label class="ctl-check" title="Scroll the lists to follow the playhead (F)"><input type="checkbox" id="follow" checked /> Follow</label>
+        </div>
+        <div id="now" class="now" aria-live="polite"></div>
+      </section>
+
+      <section class="devtools" aria-label="Developer tools">
+        <nav class="tabs" id="tabs" role="tablist"></nav>
+        <div class="toolbar" id="toolbar"></div>
+        <div class="split">
+          <div class="panel" id="panel"></div>
+          <div class="details" id="details" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <section id="settings" class="settings" aria-label="Settings" hidden>
+      <nav id="settings-nav" class="settings-nav" aria-label="Settings categories"></nav>
+      <div id="settings-body" class="settings-body"></div>
+    </section>
+
+    <div id="help" class="help" hidden>
+      <div class="help-card">
+        <h2>Keyboard shortcuts</h2>
+        <dl>
+          <dt>Space</dt><dd>Play / pause</dd>
+          <dt>← →</dt><dd>Back / forward 0.5s (Shift: 2s)</dd>
+          <dt>, .</dt><dd>Step one frame</dd>
+          <dt>J K</dt><dd>Next / previous event in this tab</dd>
+          <dt>E</dt><dd>Jump to the next error</dd>
+          <dt>1 – 8</dt><dd>Switch tabs</dd>
+          <dt>/</dt><dd>Search this tab</dd>
+          <dt>F</dt><dd>Follow the playhead</dd>
+          <dt>S</dt><dd>Settings</dd>
+          <dt>Esc</dt><dd>Close details or settings</dd>
+        </dl>
+        <button class="ctl" id="help-close">Close</button>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+    <script type="module" src="/player/app.js"></script>
+  </body>
+</html>

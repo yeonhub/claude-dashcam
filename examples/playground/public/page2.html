@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page 2 · dashcam playground</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <b>dashcam playground</b>
+      <nav><a href="/" id="back-home">← Back to the playground</a></nav>
+    </header>
+    <main class="single">
+      <div class="card">
+        <h2>Page 2</h2>
+        <p>A separate document: arriving here is a full navigation, with its own load and paint timings.</p>
+        <p id="me">Checking who is signed in…</p>
+      </div>
+    </main>
+    <script type="module">
+      console.info('[page2] loaded', { referrer: document.referrer || null })
+      const r = await fetch('/api/me')
+      const body = await r.json()
+      document.querySelector('#me').textContent = r.ok ? `Signed in as ${body.user.name}.` : 'Not signed in (401).'
+      if (!r.ok) console.warn('[page2] /api/me answered', r.status)
+    </script>
+  </body>
+</html>
