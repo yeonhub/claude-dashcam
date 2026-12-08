@@ -303,7 +303,7 @@ The recording list mirrors the folders on disk, **project → session → record
 
 This is the text dashcam gives Claude: in the tool descriptions, and as a system prompt section while dashcam is on. This document owns the wording. When the code changes it, update it here too.
 
-The section is `hooks/guide.ts`. Its text:
+The section is `hooks/guide.ts`. Where another mod answers the system prompt without passing it on (a security mod may), the guide goes with the prompt instead, unseen by the person: with every prompt that names dashcam, and, with "Test UI changes automatically" on, once with the session's first prompt. Its text:
 
 > **Testing in the browser with dashcam**
 >

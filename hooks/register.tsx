@@ -49,6 +49,9 @@ let currentRequest: { id: string; text: string } = { id: 'start', text: '' }
 // What this request did: used the dashcam tools, changed UI files.
 let turnFlags = { usedDashcam: false, changedUi: false, isNudge: false }
 let liveTimer: { cancel: () => void } | null = null
+// Whether the guide reached the system prompt (prompt.compose ran here), or went with a prompt.
+let hasGuideSection = false
+let hasSentGuide = false
 const TOOL_PREFIX = 'mcp__dashcam__'
 
 // ---------- shared settings ----------
@@ -484,9 +487,14 @@ export const register: Register = on => {
         await setLive($, answer.live)
         if (answer.notice) $.ui.toast(answer.notice.path)
         if (answer.error) return { deny: answer.error }
-        const content: { type: string; [k: string]: unknown }[] = [{ type: 'text', text: answer.text ?? '' }]
-        if (answer.image) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: answer.image } })
-        return { result: { text: answer.text ?? '' }, content }
+        // A registered tool answers as an MCP tool does: text, or content blocks for an image.
+        if (!answer.image) return { result: answer.text ?? '' }
+        return {
+          result: [
+            { type: 'text', text: answer.text ?? '' },
+            { type: 'image', data: answer.image, mimeType: 'image/jpeg' },
+          ],
+        }
       } catch (err) {
         return { deny: String((err as Error)?.message ?? err) }
       }
@@ -494,18 +502,30 @@ export const register: Register = on => {
   }
 
   // ---------- the request ----------
-  // The guide, as a system prompt section while dashcam is on.
+  // The guide, as a system prompt section while dashcam is on. Another mod
+  // (a security one) may answer prompt.compose without passing it down; the
+  // guide then rides on the prompt instead (prompt.submit below).
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
+    hasGuideSection = true
     if (await read($, isOffAtom)) return composed
     const isStanding = (await readSettings($))['recording.trigger'] === 'ui-changes'
     return { sections: [...composed.sections, { id: 'dashcam:guide', text: guide(isStanding), scope: 'session' as const }] }
   })
 
-  // A prompt that names dashcam gets a note the person doesn't see; the text is unchanged.
+  // A prompt that names dashcam gets a note the person doesn't see; the text
+  // is unchanged. Where the guide can't be a system prompt section, it comes
+  // with that note, and, with "Test UI changes automatically" on, once with
+  // the session's first prompt.
   on('prompt.submit', async ($, e, next) => {
-    if (e.command || !KEYWORD.test(e.text) || (await read($, isOffAtom))) return next(e)
-    return next({ ...e, context: [...(e.context ?? []), KEYWORD_NOTE] })
+    if (e.command || (await read($, isOffAtom))) return next(e)
+    const isAsked = KEYWORD.test(e.text)
+    const isStanding = (await readSettings($))['recording.trigger'] === 'ui-changes'
+    const needsGuide = !hasGuideSection && (isAsked || (isStanding && !hasSentGuide))
+    if (!isAsked && !needsGuide) return next(e)
+    if (needsGuide) hasSentGuide = true
+    const notes = [...(needsGuide ? [guide(isStanding)] : []), ...(isAsked ? [KEYWORD_NOTE] : [])]
+    return next({ ...e, context: [...(e.context ?? []), ...notes] })
   })
 
   on('turn.start', async ($, e, next) => {
