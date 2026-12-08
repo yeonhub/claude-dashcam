@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { createSession } from './session.mjs'
 
 // Must match HOST_REV in hooks/host.ts; a host of another rev is replaced.
-const REV = 1
+const REV = 2
 const ORPHAN_AFTER_MS = 3 * 60_000
 
 const args = process.argv.slice(2)

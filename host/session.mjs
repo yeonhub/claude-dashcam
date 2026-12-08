@@ -28,6 +28,14 @@ const MASK = '••••••••'
 // Headers that carry tokens or cookies; their values are masked.
 const SECRET_HEADERS = /^(cookie|set-cookie|authorization|proxy-authorization|x-api-key|x-auth-token)$/i
 const UI_ACTIONS = new Set(['click', 'fill', 'select', 'press'])
+// The player server's port; must match PORT in hooks/register.tsx.
+const PLAYER_PORT = 47121
+
+// Tells open player windows the list changed. Best effort: with no player
+// server running there is nobody to tell.
+function announceRecordings() {
+  fetch(`http://127.0.0.1:${PLAYER_PORT}/api/recordings/changed`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => {})
+}
 const SETTINGS_FILE = join(homedir(), '.dashcam', 'settings.json')
 const DEFAULT_SETTINGS = {
   'recording.enabled': true,
@@ -783,6 +791,7 @@ export function createSession({ sessionIds, project, profileDir, log = () => {} 
       failed,
     }
     madeThisRequest.push(made)
+    announceRecordings()
     return made
   }
 
@@ -1050,7 +1059,7 @@ export function createSession({ sessionIds, project, profileDir, log = () => {} 
     let last = null
     for (const name of (await readdir(place.folder).catch(() => [])).sort()) {
       const data = await readFile(join(place.folder, name, 'recording.json'), 'utf8').then(JSON.parse, () => null)
-      if (!data) continue
+      if (!data || data.status === 'recording') continue
       count++
       const result = data.source?.scenario?.result ?? null
       if (result === 'fail') failed++

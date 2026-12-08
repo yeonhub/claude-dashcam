@@ -21,7 +21,7 @@ const BASE = `http://127.0.0.1:${PORT}`
 // What the person sees in the address bar.
 const PUBLIC = `http://dashcam.localhost:${PORT}`
 // Must match REV in server/server.mjs; a server left running with another rev is replaced.
-const SERVER_REV = 10
+const SERVER_REV = 11
 const NODE_CANDIDATES = ['node', '/usr/local/bin/node', '/opt/homebrew/bin/node']
 // Panes earlier versions opened; closed on load so none is left behind.
 const RETIRED_PANES = ['dashcam', 'dashcam-mini']
@@ -142,7 +142,10 @@ async function scanSummary($: EngineInterface, sessionId: string): Promise<Dashc
       let last: DashcamRecordingLabel | null = null
       for (const name of names) {
         try {
-          const label = recordingLabel(name, JSON.parse(await $.fs.read(`${folder}/${name}/recording.json`)))
+          const data = JSON.parse(await $.fs.read(`${folder}/${name}/recording.json`)) as Parameters<typeof recordingLabel>[1] & { status?: string }
+          // One still being recorded counts once it ends.
+          if (data.status === 'recording') continue
+          const label = recordingLabel(name, data)
           count++
           if (label.result === 'fail') failed++
           last = label

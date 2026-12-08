@@ -1220,8 +1220,16 @@ function connectPane() {
     receiveSettings(JSON.parse(e.data))
     refreshProblems()
   })
+  // A recording finished (only finished ones are listed).
+  es.addEventListener('recordings', async () => {
+    try {
+      const recordings = await loadList()
+      if (!state.key && recordings.length) await loadRecording(recordings.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)).key)
+    } catch {}
+  })
   es.addEventListener('control', async e => {
     const cmd = JSON.parse(e.data)
+    if (cmd.recording && !state.recordings?.some(r => r.key === cmd.recording)) await loadList().catch(() => {})
     if (cmd.recording && cmd.recording !== state.key) await loadRecording(cmd.recording)
     if (cmd.type === 'seek') {
       if (cmd.tab) switchTab(cmd.tab)

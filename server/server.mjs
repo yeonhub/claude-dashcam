@@ -62,7 +62,7 @@ if (args.includes('--detach')) {
 const PLAYER = fileURLToPath(new URL('../player/', import.meta.url))
 const VERSION = '0.1.0'
 // Bumped when the routes change; the pane restarts a server with another rev.
-const REV = 10
+const REV = 11
 // The largest converted video the player may upload.
 const MAX_VIDEO_BYTES = 2 * 1024 ** 3
 
@@ -122,8 +122,9 @@ async function scanRecordings() {
 const inside = (base, path) => resolve(path).startsWith(resolve(base) + sep)
 const readJsonFile = async path => JSON.parse(await readFile(path, 'utf8'))
 
-// Every recording, grouped by session: sessions newest first, recordings in
-// folder order (request, then scenario) within a session.
+// Every finished recording, grouped by session: sessions newest first,
+// recordings in folder order (request, then scenario) within a session. One
+// still being recorded (status "recording") is left out until it ends.
 async function listRecordings() {
   const sessions = new Map()
   const found = []
@@ -141,6 +142,7 @@ async function listRecordings() {
     }
     try {
       const r = await readJsonFile(join(folder, 'recording.json'))
+      if (r.status === 'recording') continue
       found.push({
         key,
         folder: name,
@@ -305,6 +307,11 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { ok: true })
   }
   if (path === '/api/recordings') return send(res, 200, { recordings: await listRecordings() })
+  if (path === '/api/recordings/changed' && req.method === 'POST') {
+    // A browser host saved or removed a recording: open players read the list again.
+    for (const p of players.keys()) p.write(`event: recordings\ndata: {}\n\n`)
+    return send(res, 200, { ok: true })
+  }
 
   if (path === '/api/control/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
@@ -410,6 +417,9 @@ const server = createServer(async (req, res) => {
   if (rec) {
     const found = (await scanRecordings()).get(rec[1])
     if (!found) return send(res, 404, 'unknown recording')
+    // Not while it is still being recorded.
+    const status = await readJsonFile(join(found.folder, 'recording.json')).then(r => r.status, () => null)
+    if (status === 'recording') return send(res, 404, 'still recording')
     return sendFile(req, res, join(found.folder, rec[2]))
   }
 

@@ -208,7 +208,7 @@ Both session and recording folder names turn a title into a safe name the same w
   | `actions.md` | What Claude did, step by step, with the scenario result | A text editor or GitHub |
 
   The readable copies are written from `recording.json` when the recording ends, so they never disagree with it. Masking (Privacy settings) applies to them too.
-- `recording.json` also has `status`: `recording` while it is written, `ended` once the scenario ends. A recording left at `recording` was interrupted.
+- `recording.json` also has `status`: `recording` while it is written, `ended` once the scenario ends. A recording left at `recording` was interrupted. The player lists a recording only once it has ended (see "In the player").
 - `recording.json` replaces the old samples' `session.json`. That name now belongs to the session folder.
 
 ### Choosing another folder
@@ -287,6 +287,7 @@ The recording list mirrors the folders on disk, **project → session → record
 - Other sessions and projects are collapsed below, newest first.
 - Each session and recording has a "Show in Finder" (or Explorer) action that opens its folder. This uses `open` / `explorer` / `xdg-open` and needs no OS permissions.
 - While replaying, a folder button in the header opens the current recording's folder the same way. The server opens only folders of recordings it already lists, never a path sent by the page.
+- **Finished recordings only.** A recording still being recorded (`status: "recording"`) is not listed and can't be opened. When a scenario ends, the browser host tells the player server, and open player windows read the list again, so it appears right away. An interrupted recording is finished too and is listed. The band's count follows the same rule.
 
 ### Player lifetime
 

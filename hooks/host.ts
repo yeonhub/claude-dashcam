@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 
 // Must match REV in host/host.mjs; a host of another rev is replaced.
-const HOST_REV = 1
+const HOST_REV = 2
 const NODE_CANDIDATES = ['node', '/usr/local/bin/node', '/opt/homebrew/bin/node']
 
 type HostInfo = { port: number; pid: number; token: string; rev: number }
