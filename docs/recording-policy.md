@@ -39,7 +39,7 @@ Claude uses the dashcam browser in two cases:
 
 ### The browser itself
 
-- **Which browser:** the installed Google Chrome first, then Microsoft Edge. If neither is installed, a Playwright Chromium is downloaded once, after the person agrees.
+- **Which browser:** the installed Google Chrome first, then Microsoft Edge. If neither is installed, dashcam downloads nothing: the tool tells Claude, and the band tells the person, that Chrome or Edge is needed. (A one-time Chromium download, after the person agrees, may come after the MVP.)
 - **Window:** a normal Chrome (or Edge) window, with the address bar and tabs, so the person sees where Claude is. It runs with a separate dashcam profile, so the person's own windows, sign-ins and extensions are never touched. (The player is the one that opens as an app window, without an address bar.)
 - **How browsers are found:** through the registered app list, not fixed paths. Browsers can live outside `/Applications`.
 - **Shown or in the background:** the "Browser window" setting (`browser.show`) is *Show while Claude works* (default) or *Run in the background*. Shown, the person watches Claude click and type. In the background, no window opens. The recording is the same either way.
@@ -50,6 +50,7 @@ The mod can't run Node or Playwright itself, so each session starts a small Node
 
 - **One per session.** The host starts the first time Claude uses a dashcam browser tool in a session. Each host has its own browser and profile, so sessions never share a browser, and one crashing doesn't stop another.
 - **Talking to it:** the mod sends each tool call to the host over HTTP on 127.0.0.1 and returns the host's answer to Claude.
+- **No permission prompts:** the dashcam tools run without asking. The dashcam browser has its own profile with none of the person's sign-ins or cookies, so a test runs without a prompt at every click. Off still removes the tools entirely.
 - **Lifetime: as long as the session.** There is no idle timeout. The browser stays open between requests, with its page and sign-ins, until one of these:
   - the session ends;
   - the person turns dashcam Off for the session;
@@ -316,7 +317,7 @@ This is the text dashcam gives Claude: in the tool descriptions, and as a system
 | starts acting without a scenario | opens one, titled with the request text. The tool result reminds Claude to use scenarios for the next flow |
 | leaves a scenario open when the request ends | closes it with result `unclear` |
 | was asked for dashcam but used another browser tool | does nothing. The hidden note on the prompt is the only nudge, and the other tool is not blocked |
-| (standing instruction on) changed UI files but ran no dashcam test | *(to check)* asks Claude to test once at the end of the request. UI files include `.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.html` and similar |
+| (standing instruction on) changed UI files but ran no dashcam test | asks Claude once, when the request ends (`turn.complete`), to test the change with dashcam. Only with the "Test UI changes automatically" setting on, and never twice for one request. UI files include `.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.html` and similar |
 
 ## Examples
 
@@ -336,7 +337,7 @@ This is the text dashcam gives Claude: in the tool descriptions, and as a system
 
 - **Follow-ups ("do it again", "now try on mobile size"):** Claude keeps using the dashcam browser for a follow-up to a dashcam request. Each follow-up request makes its own recordings.
 - **Subagents:** dashcam tool calls from a subagent belong to the request that started it, and its scenarios count like any others.
-- **Several tabs or popups:** to decide. One option is to record the active page, with tab switches marked on the timeline.
+- **Several tabs or popups:** the video follows the active tab. When a link or script opens a tab or popup, recording moves to it, and the switch is marked on the timeline (and back again when it closes). Console and network are collected from every tab in the recording, each entry tagged with its tab. The tools act on the active tab.
 - **Several sessions at once:** each session gets its own browser profile, because one profile can be used by only one browser at a time.
 - **The person interrupts (Esc):** the open recording ends and is kept if it has a UI action, with result `unclear`.
 - **The browser crashes or is closed by the person:** the open recording ends the same way. The next dashcam tool call opens a new browser.
@@ -385,7 +386,7 @@ Only the interface is translated; code, identifiers, logs and these documents st
   - **Stopped mid-recording:** a run killed after 7 s left a 6.2 s MP4 that plays and seeks. Without a forced keyframe every second, a still page wrote nothing in 7 s, so the keyframe interval is required.
   - **Window size:** the screencast sends what the window shows, not Playwright's emulated viewport, so the window itself is sized to the viewport.
   - **Not solved:** a response the page never reads (the 401 of a wrong password) reports no "finished" event and its body can't be read afterwards; the request ends at its response time with no body. The last frame of a video can come up to about 0.2 s before the recording's own end, so the final snapshot may sit just past the video's end.
-- **The end-of-request check:** can a mod notice the end of a request and send a follow-up prompt in the same session? This needs to be confirmed in the mod API.
+- **The end-of-request check (answered):** the mod API has `turn.complete`, so dashcam can close open scenarios and run the safety net when a request ends.
 - **Profile lifetime:** a profile per session is simple. A profile per project would keep sign-ins across sessions but has to handle two sessions on one project.
 - **Trash on Windows:** how to move a folder to the Recycle Bin without extra permissions needs checking. Until then, Windows falls back to deleting for good.
 - **The Keep mark:** the player needs a way to mark a session Keep (see Retention).
