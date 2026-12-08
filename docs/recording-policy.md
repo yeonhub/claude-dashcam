@@ -40,8 +40,25 @@ Claude uses the dashcam browser in two cases:
 ### The browser itself
 
 - **Which browser:** the installed Google Chrome first, then Microsoft Edge. If neither is installed, a Playwright Chromium is downloaded once, after the person agrees.
-- **Window:** an app window, with no address bar or tabs. The browser runs with a separate dashcam profile, so the person's own windows, sign-ins and extensions are never touched.
+- **Window:** a normal Chrome (or Edge) window, with the address bar and tabs, so the person sees where Claude is. It runs with a separate dashcam profile, so the person's own windows, sign-ins and extensions are never touched. (The player is the one that opens as an app window, without an address bar.)
 - **How browsers are found:** through the registered app list, not fixed paths. Browsers can live outside `/Applications`.
+- **Shown or in the background:** the "Browser window" setting (`browser.show`) is *Show while Claude works* (default) or *Run in the background*. Shown, the person watches Claude click and type. In the background, no window opens. The recording is the same either way.
+
+### The browser host
+
+The mod can't run Node or Playwright itself, so each session starts a small Node process, the **browser host**, that drives the dashcam browser and records.
+
+- **One per session.** The host starts the first time Claude uses a dashcam browser tool in a session. Each host has its own browser and profile, so sessions never share a browser, and one crashing doesn't stop another.
+- **Talking to it:** the mod sends each tool call to the host over HTTP on 127.0.0.1 and returns the host's answer to Claude.
+- **Lifetime: as long as the session.** There is no idle timeout. The browser stays open between requests, with its page and sign-ins, until one of these:
+  - the session ends;
+  - the person turns dashcam Off for the session;
+  - the person closes the browser window. The next dashcam tool call opens it again.
+- **Started detached,** like the player server (see Player lifetime): a reload of the mod (an update, or editing it during development) must not close the browser in the middle of a test. The mod finds its session's host again by session id.
+- **No orphans:** the mod checks in with the host regularly. If Claude Code quits without ending the session (a crash, a force quit), the check-ins stop and the host closes the browser and exits after a few minutes. This is not an idle timeout: a session that is open but quiet keeps checking in.
+- **Sign-ins survive a restart.** The profile is a folder kept per session, so a reopened browser still has its cookies and storage. Only the open page is lost.
+- **Playwright ships with the mod.** `playwright-core` (Apache-2.0, about 8 MB, no browsers) is included in the mod, so dashcam works right after install, offline too. It drives the installed Chrome or Edge. Version 1.48 drives Chrome 158 correctly. Playwright is upgraded deliberately, not automatically.
+- The capture pipeline is the one in `dev/record` (screencast frames to fragmented MP4 in the browser, cut per scenario). It moves into the mod as the host's recorder.
 
 ## 2. When a recording is made
 
@@ -230,7 +247,7 @@ Old recordings are deleted automatically, **a whole session folder at a time**:
 
 - **Rule:** a session folder is deleted when its newest recording is older than the retention period. Deleting one recording at a time would leave sessions with holes in their numbering.
 - **Period:** the "Delete recordings older than" setting. The default is **30 days**. The other choices are 7 days and never.
-- **When:** when a session starts, and when the player server starts. There is no background process.
+- **When:** when a session starts, and when the player server starts. No timer runs it in between.
 - **How:** sessions are moved to the trash, so a mistake can be undone. On macOS and Linux this is a move into the trash folder and needs no OS permissions. Where moving to the trash isn't possible, the folder is deleted for good.
 - **Kept:**
   - Sessions marked **Keep** in the player are never deleted. The mark is stored in `session.json`.
@@ -254,10 +271,11 @@ The first time dashcam creates `.dashcam/`, it writes `.dashcam/.gitignore` cont
 
 `~/.dashcam/projects.json` lists the project folders that have recordings, and for each one every recordings folder it has used: the project's own, a chosen folder, the fallback. Recordings stay where they were written; the list only records where they are.
 
-- A session adds its project the first time it records or opens the player.
-- The player server reads the list, so a player opened from any session sees every project.
-- A recordings folder that no longer exists is dropped from the list the next time it is read. So is a project with no recordings folders left.
-- Writes go through a temporary file and a rename, as with `settings.json`, so two sessions writing at once can't corrupt it.
+- A session adds its project the first time it records or opens the player. It asks the player server to add it (`POST /api/projects`), so the server is the only writer.
+- The player server reads the list again on every request, so a player opened from any session sees every project, including ones added after the server started.
+- When a project is added, recordings folders that no longer exist are dropped, and then projects with none left. The folder being added stays even before it exists, since its session may not have recorded yet.
+- Writes go through a temporary file and a rename, one at a time, as with `settings.json`, so the file is never half written.
+- Format: `{ "version": 1, "projects": [{ "path", "folders": [...], "addedAt" }] }`. Projects keep the order they were added in, which keeps recording keys stable.
 
 ### In the player
 
@@ -267,6 +285,17 @@ The recording list mirrors the folders on disk, **project → session → record
 - Other sessions and projects are collapsed below, newest first.
 - Each session and recording has a "Show in Finder" (or Explorer) action that opens its folder. This uses `open` / `explorer` / `xdg-open` and needs no OS permissions.
 - While replaying, a folder button in the header opens the current recording's folder the same way. The server opens only folders of recordings it already lists, never a path sent by the page.
+
+### Player lifetime
+
+**The player window closes only when the person closes it.** Nothing dashcam does closes it: not the session ending, not Off, not a reload or update of the mod, not time passing.
+
+- **One shared server.** One player server (127.0.0.1, port 47121) serves every session and every player window. The first session that needs it starts it.
+- **Not tied to any session.** The server starts itself detached (`--detach`: a new process group, no pipes back to Claude Code), so it keeps running when the session that started it ends, or when the mod is reloaded. Its output goes to `~/.dashcam/server.log`.
+- **No idle shutdown.** The server keeps running while nothing uses it. It is small, and stopping it would leave open player windows dead. It goes away when the machine logs out or restarts, or when a newer dashcam replaces it.
+- **Replaced, not lost.** When a session runs a newer dashcam (another server rev), it stops the old server and starts its own. Open player windows don't close: their event stream drops, they reconnect on their own, and they read the recording list and settings again, keeping the recording and moment they were on.
+- **If the server is down,** an open window stays as it was and keeps trying to reconnect. The next Player button press, or the next recording, starts the server again.
+- **Only its own pages.** Because the server stays up and its port is known, it answers only requests to its own address (`127.0.0.1`, `localhost` or `dashcam.localhost` on its port, which blocks DNS rebinding). It refuses requests another website's page makes (by `Origin` and `Sec-Fetch-Site`). Following a link to a player address from elsewhere still opens the player.
 
 ## Guide for Claude
 
@@ -326,6 +355,7 @@ The choices a person may change are settings, in `player/settings-schema.js`, sh
 | When Claude uses dashcam (`recording.trigger`) | When asked | *Also test UI changes automatically* turns on the standing instruction (section 1) |
 | Keep recordings without clicks or typing (`recording.keepWithoutActions`) | off | The UI-action rule (section 2) |
 | Browser (`browser.app`) | Automatic | Automatic means Chrome, then Edge, then Chromium. Or one of them |
+| Browser window (`browser.show`) | Show while Claude works | *Run in the background*: no window, same recording |
 | Open the player when a recording ends (`after.openPlayer`) | Only when there are problems | |
 | Send a summary to Claude (`after.summaryToClaude`) | on | |
 | Mask password fields / tokens and cookies (`privacy.*`) | on | |
@@ -359,4 +389,4 @@ Only the interface is translated; code, identifiers, logs and these documents st
 - **Profile lifetime:** a profile per session is simple. A profile per project would keep sign-ins across sessions but has to handle two sessions on one project.
 - **Trash on Windows:** how to move a folder to the Recycle Bin without extra permissions needs checking. Until then, Windows falls back to deleting for good.
 - **The Keep mark:** the player needs a way to mark a session Keep (see Retention).
-- **Known issue in the current code:** the player server learns its recording folders only from the session that started it. A player opened from another project doesn't see that project's recordings. The project list above fixes this.
+- **Stopping the server by hand:** there is no button for it, since it never needs stopping. If one is wanted, it belongs in the player's settings ("Stop the player server"), not on a timer.

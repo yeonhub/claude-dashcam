@@ -6,19 +6,21 @@ import type { Lang, MessageKey } from './messages'
 // dashcam: a band above the prompt whose Player button opens the web player
 // (server/server.mjs + player/) in an app window; the player is where
 // recordings are browsed and replayed. The player server is started on
-// demand and lives while this module is loaded.
+// demand, detached: it serves every session, outlives this one and any
+// reload of this module, and never stops on idle, so a player window works
+// until the person closes it.
 
 const PORT = 47121
 const BASE = `http://127.0.0.1:${PORT}`
 // What the person sees in the address bar.
 const PUBLIC = `http://dashcam.localhost:${PORT}`
 // Must match REV in server/server.mjs; a server left running with another rev is replaced.
-const SERVER_REV = 9
+const SERVER_REV = 10
 const NODE_CANDIDATES = ['node', '/usr/local/bin/node', '/opt/homebrew/bin/node']
 // Panes earlier versions opened; closed on load so none is left behind.
 const RETIRED_PANES = ['dashcam', 'dashcam-mini']
 
-type Recording = { key: string; startedAt: number }
+type Recording = { key: string; startedAt: number; session: { project: string | null } }
 
 // Turned off for this session only: no band (and, once it exists, no recording). Kept across a resume.
 const isOffAtom = atom({ plugin: 'dashcam', key: 'isOff' } as const, false)
@@ -26,7 +28,7 @@ const isOffAtom = atom({ plugin: 'dashcam', key: 'isOff' } as const, false)
 const isPausedAtom = atom({ plugin: 'dashcam', key: 'isPaused' } as const, false)
 
 // Module-level state; a reload starts it over.
-let roots: string[] = []
+let project = ''
 let isServerStarting = false
 
 // ---------- language ----------
@@ -65,33 +67,27 @@ async function lang($: EngineInterface, fresh = false): Promise<Lang> {
 
 const msg = async ($: EngineInterface, key: MessageKey, vars?: Record<string, string | number>) => message(await lang($), key, vars)
 
-// The newest recording of each session, newest first. Keyed like
-// server/server.mjs: "<session folder>/<recording folder>", where a session
-// folder name an earlier root already has gets "-<root number>". Within a
-// session the last folder (highest request and scenario number) is the
-// newest, so only its recording.json is read.
-async function loadRecordings($: EngineInterface): Promise<Recording[]> {
-  const found: Recording[] = []
-  const seen = new Set<string>()
-  const folders = async (dir: string) =>
-    (await $.fs.list(dir))
-      .filter(x => x.kind === 'dir' && !x.name.startsWith('.'))
-      .map(x => x.name)
-      .sort()
-  for (const [i, root] of roots.entries()) {
-    if (!(await $.fs.exists(root))) continue
-    const sessions = await folders(root)
-    for (const name of sessions) {
-      try {
-        const last = (await folders(`${root}/${name}`)).at(-1)
-        if (!last) continue
-        const recording = JSON.parse(await $.fs.read(`${root}/${name}/${last}/recording.json`)) as { startedAt?: number }
-        found.push({ key: `${seen.has(name) ? `${name}-${i + 1}` : name}/${last}`, startedAt: recording.startedAt ?? 0 })
-      } catch {}
-    }
-    for (const name of sessions) seen.add(name)
+// The recording a new player window opens on: the newest of this project,
+// else the newest anywhere (the samples, before the first recording).
+async function newestRecording($: EngineInterface): Promise<Recording | null> {
+  try {
+    const { recordings } = JSON.parse((await $.http.fetch(`${BASE}/api/recordings`)).text) as { recordings: Recording[] }
+    const newest = (list: Recording[]) => list.reduce<Recording | null>((a, b) => (!a || b.startedAt > a.startedAt ? b : a), null)
+    return newest(recordings.filter(r => r.session.project === project)) ?? newest(recordings)
+  } catch {
+    return null
   }
-  return found.sort((a, b) => b.startedAt - a.startedAt)
+}
+
+// Adds this project to ~/.dashcam/projects.json through the server, so every
+// player, whichever session opened it, lists its recordings.
+async function registerProject($: EngineInterface) {
+  try {
+    await $.http.fetch(`${BASE}/api/projects`, {
+      method: 'POST',
+      body: JSON.stringify({ project, folder: `${project}/.dashcam/recordings` }),
+    })
+  } catch {}
 }
 
 // ---------- player server ----------
@@ -114,36 +110,41 @@ async function staleServerPid($: EngineInterface): Promise<number | null> {
   }
 }
 
+// Starts the shared server if none answers, or replaces one of another rev.
+// The server detaches itself (--detach), so `run` returns at once and the
+// server is not this module's child: unloading the module or ending the
+// session leaves it running. Open player windows reconnect to a replacement.
 async function startServer($: EngineInterface): Promise<boolean> {
   const stale = await staleServerPid($)
   if (stale) {
     try {
       await $.process.run(['kill', String(stale)], { timeoutMs: 3000 })
-    } catch {}
+    } catch {
+      try {
+        await $.process.run(['taskkill', '/PID', String(stale), '/F'], { timeoutMs: 3000 })
+      } catch {}
+    }
     for (let i = 0; i < 20 && (await health($)); i++) await $.clock.sleep(100)
   }
   if (await health($)) return true
   if (isServerStarting) return false
   isServerStarting = true
   try {
-    const argv = (node: string) => [node, `${$.plugin.root}/server/server.mjs`, '--port', String(PORT), ...roots.flatMap(r => ['--dir', r])]
     for (const node of NODE_CANDIDATES) {
-      let started = false
-      void (async () => {
-        try {
-          for await (const { text } of $.process.spawn({ argv: argv(node) })) {
-            if (text.includes('dashcam player on')) started = true
-            $.ui.log(`dashcam server: ${text.trim()}`, { to: 'debug' })
-          }
-        } catch {
-          // This candidate could not start; the loop below tries the next.
-        }
-      })()
-      for (let i = 0; i < 20 && !started; i++) {
-        await $.clock.sleep(100)
-        if (await health($)) started = true
+      try {
+        const r = await $.process.run([node, `${$.plugin.root}/server/server.mjs`, '--port', String(PORT), '--dir', `${$.plugin.root}/samples`, '--detach'], {
+          timeoutMs: 5000,
+        })
+        $.ui.log(`dashcam server: ${(r.stdout + r.stderr).trim()}`, { to: 'debug' })
+        if (r.exitCode !== 0) continue
+      } catch {
+        // This node could not start; try the next.
+        continue
       }
-      if (started) return true
+      for (let i = 0; i < 30; i++) {
+        if (await health($)) return true
+        await $.clock.sleep(100)
+      }
     }
     return false
   } finally {
@@ -220,7 +221,8 @@ async function openPlayer($: EngineInterface) {
     $.ui.toast(await msg($, 'toast.playerOpen'))
     return
   }
-  const [newest] = await loadRecordings($)
+  await registerProject($)
+  const newest = await newestRecording($)
   const url = `${PUBLIC}/${newest ? newest.key.split('/').map(encodeURIComponent).join('/') : ''}?session=${encodeURIComponent(session)}`
   if (!(await openInBrowser($, url))) $.ui.toast(await msg($, 'toast.openByHand', { url }))
 }
@@ -228,7 +230,7 @@ async function openPlayer($: EngineInterface) {
 // ---------- hooks ----------
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    roots = [`${e.cwd}/.dashcam/recordings`, `${$.plugin.root}/samples`]
+    project = e.cwd
     await lang($, true)
     await $.command.register({ name: 'dashcam', description: await msg($, 'command.description') })
     $.ui.status(undefined)

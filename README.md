@@ -50,7 +50,7 @@ Then, in that session:
 
 - **The band above the prompt** shows dashcam's state, with three buttons:
   - **Pause**: pause or resume recording for this session.
-  - **Player**: open the player in its own window. There is one window per session. If it is already open, dashcam says so.
+  - **Player**: open the player in its own window. There is one window per session. If it is already open, dashcam says so. The window stays until you close it, even after the session ends.
   - **Off**: hide dashcam for this session.
 - **Commands:** `/dashcam` turns the band back on. `/dashcam off`, `/dashcam pause` and `/dashcam resume` do what the buttons do.
 

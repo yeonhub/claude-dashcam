@@ -88,6 +88,19 @@ export const SETTINGS = [
     live: false,
   },
   {
+    key: 'browser.show',
+    category: 'recording',
+    label: 'Browser window',
+    help: 'Shown, you can watch Claude click and type. In the background, no window opens. The recording is the same either way.',
+    type: 'choice',
+    options: [
+      { value: 'window', label: 'Show while Claude works' },
+      { value: 'background', label: 'Run in the background' },
+    ],
+    default: 'window',
+    live: false,
+  },
+  {
     key: 'after.openPlayer',
     category: 'after',
     label: 'Open the player when a recording ends',

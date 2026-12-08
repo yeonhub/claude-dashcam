@@ -1185,8 +1185,31 @@ function postState(now = false) {
 // server can tell whether that session already has a player open.
 const SESSION = new URLSearchParams(location.search).get('session')
 
+// The window stays open whatever happens to the server. When the server is
+// replaced (a newer dashcam) or was down, the stream drops; the browser
+// retries on its own, and a stream it gave up on is reopened here. Once back,
+// the list and settings are read again, since the new server may know more.
+let wasDisconnected = false
 function connectPane() {
   const es = new EventSource(`/api/control/stream${SESSION ? `?session=${encodeURIComponent(SESSION)}` : ''}`)
+  es.addEventListener('hello', async () => {
+    if (!wasDisconnected) return
+    wasDisconnected = false
+    try {
+      const settings = await (await fetch('/api/settings')).json()
+      settingsView.problems = settings.problems ?? {}
+      receiveSettings(settings.values)
+      const recordings = await loadList()
+      if (!state.key && recordings.length) await loadRecording(recordings.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)).key)
+    } catch {}
+  })
+  es.onerror = () => {
+    wasDisconnected = true
+    if (es.readyState === EventSource.CLOSED) {
+      es.close()
+      setTimeout(connectPane, 3000)
+    }
+  }
   es.addEventListener('settings', e => {
     receiveSettings(JSON.parse(e.data))
     refreshProblems()
@@ -1467,11 +1490,11 @@ async function loadRecording(key, { t: at, tab, sel } = {}) {
   await new Promise(r => (els.video.readyState >= 1 ? r() : els.video.addEventListener('loadedmetadata', r, { once: true })))
   seek(at ?? 0)
 }
-async function init() {
-  await loadSettings()
+// Fills the recording dropdown, grouped by session like the folders on disk:
+// "01-2 · Wrong password · ✓ · 0:06".
+async function loadList() {
   const { recordings } = await (await fetch('/api/recordings')).json()
   state.recordings = recordings
-  // Grouped by session, like the folders on disk: "01-2 · Wrong password · ✓ · 0:06".
   const groups = new Map()
   for (const r of recordings) {
     if (!groups.has(r.session.key)) groups.set(r.session.key, { session: r.session, items: [] })
@@ -1489,6 +1512,14 @@ async function init() {
       return `<optgroup label="${esc([session.title, day].filter(Boolean).join(' · '))}">${items.map(option).join('')}</optgroup>`
     })
     .join('')
+  if (state.key) els.recSelect.value = state.key
+  return recordings
+}
+async function init() {
+  await loadSettings()
+  const recordings = await loadList()
+  // Listen even with nothing to show yet, so a reconnect can fill the list.
+  connectPane()
   if (!recordings.length) {
     els.panel.innerHTML = `<div class="empty">${esc(t('rec.none'))}</div>`
     return
@@ -1498,6 +1529,5 @@ async function init() {
   const newest = recordings.reduce((a, b) => (b.startedAt > a.startedAt ? b : a))
   const key = recordings.some(r => r.key === h.get('rec')) ? h.get('rec') : newest.key
   await loadRecording(key, { t: h.has('t') ? Number(h.get('t')) : undefined, tab: h.get('tab') ?? undefined, sel: h.get('sel') ?? undefined })
-  connectPane()
 }
 init()

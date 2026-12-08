@@ -1,6 +1,17 @@
 // dashcam's local player server. Local only (127.0.0.1), no dependencies.
 //
-//   node server/server.mjs --port 47120 --dir <recordings dir> [--dir <another>]
+//   node server/server.mjs --port 47120 --dir <recordings dir> [--dir <another>] [--detach]
+//
+// One server serves every Claude Code session. It is not tied to the session
+// that started it: with --detach it starts itself again in a new process
+// group, detached from its parent, and the parent exits at once. It stays up
+// until it is replaced by a newer rev, or the machine logs out or restarts.
+// It never stops on idle, so a player window stays usable for as long as the
+// person keeps it open.
+//
+// The recordings it lists are the --dir folders plus every recordings folder
+// in ~/.dashcam/projects.json, read again on each request, so a session that
+// registers its project (POST /api/projects) shows up without a restart.
 //
 // It serves the web player and the recordings, keeps the shared settings
 // (~/.dashcam/settings.json), and relays to the open player windows:
@@ -9,11 +20,11 @@
 //   player -> POST /api/settings {key: value} -> every player (`settings` event)
 //   player -> POST /api/video?key=<recording>  -> video.mp4 in that recording (WebM -> MP4)
 import { createServer } from 'node:http'
-import { execFile } from 'node:child_process'
-import { createReadStream, createWriteStream } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { closeSync, createReadStream, createWriteStream, mkdirSync, openSync } from 'node:fs'
 import { access, constants, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, extname, join, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
@@ -27,10 +38,30 @@ const flag = (name, fallback) => {
 }
 const PORT = Number(flag('port', 47120))
 const ROOTS = args.flatMap((a, i) => (a === '--dir' ? [resolve(args[i + 1])] : []))
+const DASHCAM_HOME = join(homedir(), '.dashcam')
+
+// --detach: start the real server in its own process group with no pipes back
+// to the caller (output goes to ~/.dashcam/server.log), then exit. Whatever
+// started this process, and whatever it kills on the way out, the server
+// keeps running.
+if (args.includes('--detach')) {
+  mkdirSync(DASHCAM_HOME, { recursive: true })
+  const log = openSync(join(DASHCAM_HOME, 'server.log'), 'a')
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args.filter(a => a !== '--detach')], {
+    detached: true,
+    stdio: ['ignore', log, log],
+    windowsHide: true,
+  })
+  child.unref()
+  closeSync(log)
+  console.log(`dashcam server started in the background (pid ${child.pid})`)
+  process.exit(0)
+}
+
 const PLAYER = fileURLToPath(new URL('../player/', import.meta.url))
 const VERSION = '0.1.0'
 // Bumped when the routes change; the pane restarts a server with another rev.
-const REV = 9
+const REV = 10
 // The largest converted video the player may upload.
 const MAX_VIDEO_BYTES = 2 * 1024 ** 3
 
@@ -61,14 +92,63 @@ const subfolders = async dir =>
     .filter(d => d.isDirectory() && isSafeName(d.name))
     .map(d => d.name)
     .sort()
+// ~/.dashcam/projects.json: { version: 1, projects: [{ path, folders: [<recordings folder>], addedAt }] }.
+// Projects keep the order they were added in, so a root's number, and the
+// keys that use it, stay the same while the list grows.
+const PROJECTS_FILE = join(DASHCAM_HOME, 'projects.json')
+async function readProjects() {
+  try {
+    const data = JSON.parse(await readFile(PROJECTS_FILE, 'utf8'))
+    return Array.isArray(data?.projects)
+      ? data.projects.filter(p => typeof p?.path === 'string' && Array.isArray(p.folders)).map(p => ({ ...p, folders: p.folders.filter(f => typeof f === 'string') }))
+      : []
+  } catch {
+    return []
+  }
+}
+// Adds a project and one of its recordings folders. Folders that are gone
+// are dropped on the way, and then projects left with none; the folder being
+// added stays even before it exists (the session hasn't recorded yet).
+let projectsWrite = Promise.resolve()
+function addProject(project, folder) {
+  const run = async () => {
+    const exists = path => stat(path).then(s => s.isDirectory(), () => false)
+    const projects = []
+    for (const p of await readProjects()) {
+      const keep = []
+      for (const f of p.folders) if ((p.path === project && f === folder) || (await exists(f))) keep.push(f)
+      if (keep.length || p.path === project) projects.push({ ...p, folders: keep })
+    }
+    let entry = projects.find(p => p.path === project)
+    if (!entry) projects.push((entry = { path: project, folders: [], addedAt: Date.now() }))
+    if (!entry.folders.includes(folder)) entry.folders.push(folder)
+    await mkdir(DASHCAM_HOME, { recursive: true })
+    const tmp = `${PROJECTS_FILE}.${process.pid}.tmp`
+    await writeFile(tmp, JSON.stringify({ version: 1, projects }, null, 2) + '\n')
+    await rename(tmp, PROJECTS_FILE)
+  }
+  // One write at a time; a failed write doesn't block the next.
+  projectsWrite = projectsWrite.then(run, run)
+  return projectsWrite
+}
+// Every root to list, as { folder, project }: registered projects' folders
+// first, then the --dir ones (project null).
+async function roots() {
+  const all = [
+    ...(await readProjects()).flatMap(p => p.folders.map(f => ({ folder: resolve(f), project: p.path }))),
+    ...ROOTS.map(folder => ({ folder, project: null })),
+  ]
+  return all.filter((r, i) => all.findIndex(o => o.folder === r.folder) === i)
+}
+
 async function scanRecordings() {
   const byKey = new Map()
   const seen = new Set()
-  for (const [i, root] of ROOTS.entries()) {
+  for (const [i, { folder: root, project }] of (await roots()).entries()) {
     const sessions = await subfolders(root)
     for (const name of sessions) {
       const sessionKey = seen.has(name) ? `${name}-${i + 1}` : name
-      const session = { key: sessionKey, name, folder: join(root, name) }
+      const session = { key: sessionKey, name, folder: join(root, name), project }
       for (const rec of await subfolders(session.folder)) {
         byKey.set(`${sessionKey}/${rec}`, { folder: join(session.folder, rec), name: rec, session })
       }
@@ -91,6 +171,7 @@ async function listRecordings() {
       sessions.set(session.key, {
         key: session.key,
         folder: session.name,
+        project: session.project,
         title: info.title ?? session.name,
         shortId: info.shortId ?? (info.ids?.[0] ?? '').slice(0, 8),
         startedAt: info.startedAt ?? 0,
@@ -223,12 +304,44 @@ async function sendFile(req, res, file) {
   createReadStream(file).pipe(res)
 }
 
+// The server is long-lived and listens on a well-known port, so it answers
+// only its own pages and local tools: the Host must be this server (no DNS
+// rebinding), and a request another site's page makes (Origin or
+// Sec-Fetch-Site says so) is refused. Following a link from elsewhere to a
+// player address is a plain navigation and is let through.
+const OWN_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `dashcam.localhost:${PORT}`])
+function isOwnRequest(req) {
+  if (!OWN_HOSTS.has(req.headers.host ?? '')) return false
+  const site = req.headers['sec-fetch-site']
+  const isNavigation = req.method === 'GET' && req.headers['sec-fetch-mode'] === 'navigate'
+  if (site && site !== 'same-origin' && site !== 'none' && !isNavigation) return false
+  const origin = req.headers.origin
+  if (origin && origin !== 'null' && !isNavigation) {
+    try {
+      if (!OWN_HOSTS.has(new URL(origin).host)) return false
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
   const path = decodeURIComponent(url.pathname)
 
   if (path === '/player' || path === '/player/') return send(res, 302, '', { location: '/' })
-  if (path === '/api/health') return send(res, 200, { ok: true, version: VERSION, rev: REV, pid: process.pid, roots: ROOTS.length })
+  if (!isOwnRequest(req)) return send(res, 403, 'forbidden')
+  if (path === '/api/health') return send(res, 200, { ok: true, version: VERSION, rev: REV, pid: process.pid, roots: (await roots()).length })
+  if (path === '/api/projects' && req.method === 'POST') {
+    // A session registers its project and recordings folder (absolute paths).
+    const { project, folder } = await readJson(req)
+    if (typeof project !== 'string' || typeof folder !== 'string' || !isAbsolute(project) || !isAbsolute(folder)) {
+      return send(res, 400, { error: 'project and folder must be absolute paths' })
+    }
+    await addProject(resolve(project), resolve(folder))
+    return send(res, 200, { ok: true })
+  }
   if (path === '/api/recordings') return send(res, 200, { recordings: await listRecordings() })
 
   if (path === '/api/control/stream') {
@@ -351,5 +464,5 @@ server.on('error', err => {
   process.exit(1)
 })
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`dashcam player on http://dashcam.localhost:${PORT}/ (${ROOTS.length} recording folder${ROOTS.length === 1 ? '' : 's'})`)
+  console.log(`dashcam player on http://dashcam.localhost:${PORT}/ (pid ${process.pid}, rev ${REV})`)
 })
