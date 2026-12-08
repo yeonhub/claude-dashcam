@@ -1,0 +1,13 @@
+{
+  "name": "dashcam-recorder",
+  "private": true,
+  "type": "module",
+  "description": "Records browser runs into dashcam sessions (video, actions, console, network, storage, DOM, metrics).",
+  "scripts": {
+    "demo": "node record-demo.mjs",
+    "playground": "node record-playground.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.48.2"
+  }
+}

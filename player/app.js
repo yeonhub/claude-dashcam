@@ -1,6 +1,7 @@
 // dashcam web player: the recording of an agent's browser run, with
 // DevTools-style panels kept in step with the video.
 import { CATEGORIES, DEFAULTS, SETTINGS, normalize as normalizeSettings } from '/player/settings-schema.js'
+import { resolveLanguage, setLanguage, t, tn, tOr, translateStatic } from '/player/i18n.js'
 
 const q = sel => document.querySelector(sel)
 const els = {
@@ -11,6 +12,8 @@ const els = {
   settingsNav: q('#settings-nav'),
   settingsBody: q('#settings-body'),
   settingsBtn: q('#settings-btn'),
+  revealBtn: q('#reveal-btn'),
+  convertBtn: q('#convert-btn'),
   video: q('#video'),
   videoEmpty: q('#video-empty'),
   scrubber: q('#scrubber'),
@@ -64,6 +67,11 @@ const fmtT = t => {
   const m = Math.floor(Math.abs(v) / 60)
   return `${v < 0 ? '-' : ''}${m}:${(Math.abs(v) - m * 60).toFixed(2).padStart(5, '0')}`
 }
+// A recording's key is "<session folder>/<recording folder>"; each part is encoded on its own.
+const keyPath = key => key.split('/').map(encodeURIComponent).join('/')
+const RESULT_MARK = { pass: '✓', fail: '✗', unclear: '?' }
+const resultOf = s => s?.source?.scenario?.result ?? (s?.result?.ok === false ? 'fail' : null)
+const fmtClock = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`
 const fmtMs = ms => (ms == null || ms < 0 ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`)
 const fmtBytes = n => (n == null ? '—' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} kB` : `${(n / 1048576).toFixed(1)} MB`)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -110,12 +118,12 @@ const toast = msg => {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => els.toast.classList.remove('show'), 1600)
 }
-const copy = async (text, what = 'Copied') => {
+const copy = async (text, what = t('toast.copied')) => {
   try {
     await navigator.clipboard.writeText(text)
     toast(what)
   } catch {
-    toast('Could not copy')
+    toast(t('toast.copyFailed'))
   }
 }
 
@@ -154,7 +162,7 @@ function normalize(s) {
       side: a.end != null ? fmtMs((a.end - a.t) * 1000) : '',
     })
   }
-  for (const v of s.navigations) items.push({ kind: 'nav', id: v.id, t: v.t, ref: v, icon: '↪', cls: 'k-nav', label: `navigated to ${pathOf(v.url)}`, side: '' })
+  for (const v of s.navigations) items.push({ kind: 'nav', id: v.id, t: v.t, ref: v, icon: '↪', cls: 'k-nav', label: t('timeline.navigated', { path: pathOf(v.url) }), side: '' })
   for (const n of s.network) {
     items.push({
       kind: 'net', id: n.id, t: n.t, end: endOf(n), ref: n, bad: isBadNet(n), icon: '⇄', cls: 'k-net',
@@ -205,14 +213,14 @@ function togglePlay(force) {
 }
 els.video.addEventListener('play', () => {
   els.play.textContent = '❚❚'
-  els.play.setAttribute('aria-label', 'Pause')
+  els.play.setAttribute('aria-label', t('ctl.pause'))
   cancelAnimationFrame(rafId)
   loop()
   postState(true)
 })
 els.video.addEventListener('pause', () => {
   els.play.textContent = '▶'
-  els.play.setAttribute('aria-label', 'Play')
+  els.play.setAttribute('aria-label', t('ctl.play'))
   update(true)
   postState(true)
 })
@@ -226,16 +234,16 @@ const pct = t => `${(clamp(t, 0, state.duration) / (state.duration || 1)) * 100}
 function renderScrubber() {
   const s = state.s
   const lanes = [
-    { label: 'Actions', items: s.actions.map(a => ({ t: a.t, end: a.end, cls: a.ok ? 'action' : 'action error', id: a.id, tip: `${a.kind} ${a.label ?? a.selector ?? a.url ?? ''}` })) },
-    { label: 'Network', items: s.network.map(n => ({ t: n.t, end: endOf(n), cls: `net ${isBadNet(n) ? 'bad' : ''}`, id: n.id, tip: `${n.method} ${pathOf(n.url)} → ${n.failure ?? n.status}` })) },
+    { label: t('lane.actions'), items: s.actions.map(a => ({ t: a.t, end: a.end, cls: a.ok ? 'action' : 'action error', id: a.id, tip: `${a.kind} ${a.label ?? a.selector ?? a.url ?? ''}` })) },
+    { label: t('lane.network'), items: s.network.map(n => ({ t: n.t, end: endOf(n), cls: `net ${isBadNet(n) ? 'bad' : ''}`, id: n.id, tip: `${n.method} ${pathOf(n.url)} → ${n.failure ?? n.status}` })) },
     {
-      label: 'Console',
+      label: t('lane.console'),
       items: s.console.map(c => ({ t: c.t, cls: levelOf(c) === 'error' ? 'error' : levelOf(c) === 'warn' ? 'warn' : levelOf(c) === 'info' ? 'info' : '', id: c.id, tip: c.text })),
     },
     {
-      label: 'Page',
+      label: t('lane.page'),
       items: [
-        ...s.navigations.map(v => ({ t: v.t, cls: 'nav', id: v.id, tip: `navigated to ${pathOf(v.url)}` })),
+        ...s.navigations.map(v => ({ t: v.t, cls: 'nav', id: v.id, tip: t('timeline.navigated', { path: pathOf(v.url) }) })),
         ...s.errors.map(e => ({ t: e.t, cls: 'error', id: e.id, tip: `${e.name}: ${e.message}` })),
       ],
     },
@@ -290,14 +298,14 @@ els.scrubber.addEventListener('pointerleave', () => (els.hoverTip.hidden = true)
 const tabForKind = kind => ({ action: 'actions', nav: 'timeline', net: 'network', console: 'console', error: 'console' })[kind] ?? 'timeline'
 
 const TABS = [
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'console', label: 'Console', badge: () => consoleCounts() },
-  { id: 'network', label: 'Network', badge: () => netBadge() },
-  { id: 'actions', label: 'Actions', badge: () => ({ n: state.s.actions.length }) },
-  { id: 'elements', label: 'Elements' },
-  { id: 'application', label: 'Application' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'environment', label: 'Environment' },
+  { id: 'timeline' },
+  { id: 'console', badge: () => consoleCounts() },
+  { id: 'network', badge: () => netBadge() },
+  { id: 'actions', badge: () => ({ n: state.s.actions.length }) },
+  { id: 'elements' },
+  { id: 'application' },
+  { id: 'performance' },
+  { id: 'environment' },
 ]
 function consoleCounts() {
   const errs = state.s.console.filter(c => levelOf(c) === 'error').length + state.s.errors.length
@@ -309,9 +317,10 @@ function netBadge() {
   return bad ? { n: bad, cls: 'bad' } : { n: state.s.network.length }
 }
 function renderTabs() {
-  els.tabs.innerHTML = TABS.map((t, i) => {
-    const b = t.badge?.()
-    return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${t.id === state.tab}" title="${t.label} (${i + 1})">${t.label}${b && b.n ? `<span class="badge ${b.cls ?? ''}">${b.n}</span>` : ''}</button>`
+  els.tabs.innerHTML = TABS.map((tab, i) => {
+    const b = tab.badge?.()
+    const label = esc(t(`tab.${tab.id}`))
+    return `<button class="tab" role="tab" data-tab="${tab.id}" aria-selected="${tab.id === state.tab}" title="${label} (${i + 1})">${label}${b && b.n ? `<span class="badge ${b.cls ?? ''}">${b.n}</span>` : ''}</button>`
   }).join('')
 }
 els.tabs.addEventListener('click', e => {
@@ -343,8 +352,8 @@ function renderTab() {
   update(true)
 }
 
-const searchBox = (placeholder = 'Filter') =>
-  `<input type="search" id="search" placeholder="${placeholder}" value="${esc(state.search[state.tab] ?? '')}" aria-label="${placeholder}">`
+const searchBox = (placeholder = t('search.filter')) =>
+  `<input type="search" id="search" placeholder="${esc(placeholder)}" value="${esc(state.search[state.tab] ?? '')}" aria-label="${esc(placeholder)}">`
 function bindSearch(rerender) {
   const box = q('#search')
   box?.addEventListener('input', () => {
@@ -391,16 +400,10 @@ function selectItem(tab, id, { seek: doSeek = true, t } = {}) {
 // Timeline
 function renderTimeline() {
   const f = state.filters.timeline
-  const kinds = [
-    ['action', 'Actions'],
-    ['nav', 'Navigation'],
-    ['net', 'Network'],
-    ['console', 'Console'],
-    ['error', 'Errors'],
-  ]
-  els.toolbar.innerHTML = `${searchBox('Filter events')}<div class="seg" data-seg="kinds">${kinds
-    .map(([k, l]) => `<button data-v="${k}" class="${f.has(k) ? 'on' : ''}">${l}</button>`)
-    .join('')}</div><span class="note">${state.timeline.length} events · ${fmtT(state.duration)}</span>`
+  const kinds = ['action', 'nav', 'net', 'console', 'error']
+  els.toolbar.innerHTML = `${searchBox(t('timeline.search'))}<div class="seg" data-seg="kinds">${kinds
+    .map(k => `<button data-v="${k}" class="${f.has(k) ? 'on' : ''}">${esc(t(`timeline.kind.${k}`))}</button>`)
+    .join('')}</div><span class="note">${esc(t('timeline.note', { n: state.timeline.length, duration: fmtT(state.duration) }))}</span>`
   els.toolbar.querySelector('[data-seg=kinds]').addEventListener('click', e => {
     const v = e.target.dataset.v
     if (!v) return
@@ -410,7 +413,7 @@ function renderTimeline() {
   })
   const needle = (state.search.timeline ?? '').toLowerCase()
   const items = state.timeline.filter(i => f.has(i.kind) && (!needle || i.label.toLowerCase().includes(needle)))
-  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i)).join('')}</div>` : `<div class="empty">No events match.</div>`
+  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i)).join('')}</div>` : `<div class="empty">${esc(t('timeline.empty'))}</div>`
   bindSearch(renderTimeline)
   bindRows('timeline')
 }
@@ -423,14 +426,14 @@ function renderConsole() {
   const level = state.filters.consoleLevel
   const all = consoleItems()
   const count = l => all.filter(i => (l === 'error' ? i.lvl === 'error' : i.lvl === l)).length
-  els.toolbar.innerHTML = `${searchBox('Filter console')}${segButtons(
+  els.toolbar.innerHTML = `${searchBox(t('console.search'))}${segButtons(
     'level',
     [
-      ['all', `All ${all.length}`],
-      ['error', `Errors ${count('error')}`],
-      ['warn', `Warnings ${count('warn')}`],
-      ['info', `Info ${count('info') + count('log')}`],
-      ['debug', `Verbose ${count('debug')}`],
+      ['all', esc(t('console.all', { n: all.length }))],
+      ['error', esc(t('console.errors', { n: count('error') }))],
+      ['warn', esc(t('console.warnings', { n: count('warn') }))],
+      ['info', esc(t('console.info', { n: count('info') + count('log') }))],
+      ['debug', esc(t('console.verbose', { n: count('debug') }))],
     ],
     level,
   )}`
@@ -446,7 +449,7 @@ function renderConsole() {
       (level === 'all' || (level === 'info' ? i.lvl === 'info' || i.lvl === 'log' : i.lvl === level)) &&
       (!needle || i.label.toLowerCase().includes(needle)),
   )
-  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i, { wrap: true })).join('')}</div>` : `<div class="empty">No console messages match.</div>`
+  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i, { wrap: true })).join('')}</div>` : `<div class="empty">${esc(t('console.empty'))}</div>`
   bindSearch(renderConsole)
   bindRows('console')
 }
@@ -456,21 +459,21 @@ function renderNetwork() {
   const s = state.s
   const type = state.filters.netType
   const total = s.network.reduce((sum, n) => sum + (n.sizes ? n.sizes.responseBodySize + n.sizes.responseHeadersSize : 0), 0)
-  els.toolbar.innerHTML = `${searchBox('Filter URLs')}${segButtons(
+  els.toolbar.innerHTML = `${searchBox(t('network.search'))}${segButtons(
     'type',
     [
-      ['all', 'All'],
+      ['all', esc(t('network.type.all'))],
       ['fetch', 'Fetch/XHR'],
       ['doc', 'Doc'],
       ['css', 'CSS'],
       ['js', 'JS'],
       ['img', 'Img'],
       ['font', 'Font'],
-      ['other', 'Other'],
+      ['other', esc(t('network.type.other'))],
     ],
     type,
-  )}<label class="ctl-check"><input type="checkbox" id="failed-only" ${state.filters.netFailedOnly ? 'checked' : ''}> Failed only</label>
-  <span class="note">${s.network.length} requests · ${fmtBytes(total)} transferred</span>`
+  )}<label class="ctl-check"><input type="checkbox" id="failed-only" ${state.filters.netFailedOnly ? 'checked' : ''}> ${esc(t('network.failedOnly'))}</label>
+  <span class="note">${esc(t('network.note', { n: s.network.length, size: fmtBytes(total) }))}</span>`
   els.toolbar.querySelector('[data-seg=type]').addEventListener('click', e => {
     if (!e.target.dataset.v) return
     state.filters.netType = e.target.dataset.v
@@ -494,10 +497,10 @@ function renderNetwork() {
     return `<div class="wf"><div class="wf-bar wait ${isBadNet(n) ? 'bad' : ''}" style="left:${start}%;width:${Math.max(wait, 0.3)}%"></div><div class="wf-bar ${isBadNet(n) ? 'bad' : ''}" style="left:${start + wait}%;width:${Math.max(end - start - wait, 0.3)}%"></div></div>`
   }
   const status = n =>
-    n.failure ? esc(n.failure) : n.status == null ? '(pending)' : `<span class="${n.status < 300 ? 'st-ok' : n.status < 400 ? 'st-redir' : ''}">${n.status}</span> ${esc(n.statusText ?? '')}`
+    n.failure ? esc(n.failure) : n.status == null ? esc(t('network.pending')) : `<span class="${n.status < 300 ? 'st-ok' : n.status < 400 ? 'st-redir' : ''}">${n.status}</span> ${esc(n.statusText ?? '')}`
   els.panel.innerHTML = rows.length
     ? `<table class="net"><colgroup><col style="width:30%"><col style="width:58px"><col style="width:92px"><col style="width:74px"><col style="width:64px"><col style="width:58px"><col></colgroup>
-      <thead><tr><th>Name</th><th>Method</th><th>Status</th><th>Type</th><th>Size</th><th>Time</th><th class="wf-head">Waterfall<div class="wf-now" id="wf-now"></div></th></tr></thead>
+      <thead><tr>${['name', 'method', 'status', 'type', 'size', 'time'].map(c => `<th>${esc(t(`network.col.${c}`))}</th>`).join('')}<th class="wf-head">${esc(t('network.col.waterfall'))}<div class="wf-now" id="wf-now"></div></th></tr></thead>
       <tbody>${rows
         .map(
           n => `<tr data-id="${esc(n.id)}" data-t="${n.t}" data-end="${endOf(n)}" class="${isBadNet(n) ? 'bad' : ''}" title="${esc(n.url)}">
@@ -506,17 +509,17 @@ function renderNetwork() {
         <td>${fmtMs((endOf(n) - n.t) * 1000)}</td><td>${wf(n)}</td></tr>`,
         )
         .join('')}</tbody></table>`
-    : `<div class="empty">No requests match.</div>`
+    : `<div class="empty">${esc(t('network.empty'))}</div>`
   bindSearch(renderNetwork)
   els.panel.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => selectItem('network', tr.dataset.id)))
 }
 
 // Actions
 function renderActions() {
-  els.toolbar.innerHTML = `${searchBox('Filter actions')}<span class="note">${state.s.actions.length} actions · ${state.s.result?.ok === false ? 'run failed' : 'run finished'}</span>`
+  els.toolbar.innerHTML = `${searchBox(t('actions.search'))}<span class="note">${esc(t('actions.note', { n: state.s.actions.length, result: t(state.s.result?.ok === false ? 'actions.runFailed' : 'actions.runFinished') }))}</span>`
   const needle = (state.search.actions ?? '').toLowerCase()
   const items = state.timeline.filter(i => i.kind === 'action' && (!needle || i.label.toLowerCase().includes(needle)))
-  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i)).join('')}</div>` : `<div class="empty">No actions match.</div>`
+  els.panel.innerHTML = items.length ? `<div class="rows">${items.map(i => rowHtml(i)).join('')}</div>` : `<div class="empty">${esc(t('actions.empty'))}</div>`
   bindSearch(renderActions)
   bindRows('actions')
 }
@@ -537,10 +540,10 @@ const prevSnapshot = snap => {
 function snapshotToolbar(extra = '') {
   const snaps = state.s.snapshots
   const cur = snapshotAt(state.t)
-  return `<select id="snap-select" aria-label="Snapshot">
-      <option value="">Follow playhead${cur && !state.snapshotPin ? ` (${fmtT(cur.t)})` : ''}</option>
+  return `<select id="snap-select" aria-label="${esc(t('snapshot.aria'))}">
+      <option value="">${esc(t('snapshot.follow'))}${cur && !state.snapshotPin ? ` (${fmtT(cur.t)})` : ''}</option>
       ${snaps.map(x => `<option value="${x.id}" ${state.snapshotPin === x.id ? 'selected' : ''}>${fmtT(x.t)} · ${esc(x.reason)}</option>`).join('')}
-    </select>${extra}<span class="note">${cur ? `Snapshot ${fmtT(cur.t)} · ${esc(cur.reason)} · ${esc(pathOf(cur.url))}` : 'No snapshots'}</span>`
+    </select>${extra}<span class="note">${esc(cur ? t('snapshot.note', { t: fmtT(cur.t), reason: cur.reason, path: pathOf(cur.url) }) : t('snapshot.none'))}</span>`
 }
 function bindSnapshotSelect(rerender) {
   q('#snap-select')?.addEventListener('change', e => {
@@ -555,18 +558,18 @@ let lastSnapshotDrawn = null
 function renderElements() {
   const snap = snapshotAt(state.t)
   lastSnapshotDrawn = snap?.id ?? null
-  els.toolbar.innerHTML = snapshotToolbar(`${searchBox('Find in DOM')}<button class="mini" id="expand-all">Expand all</button><button class="mini" id="copy-html">Copy HTML</button>`)
+  els.toolbar.innerHTML = snapshotToolbar(`${searchBox(t('elements.search'))}<button class="mini" id="expand-all">${esc(t('elements.expandAll'))}</button><button class="mini" id="copy-html">${esc(t('elements.copyHtml'))}</button>`)
   bindSnapshotSelect(renderElements)
   bindSearch(renderElements)
   if (!snap) {
-    els.panel.innerHTML = `<div class="empty">This recording has no DOM snapshots.</div>`
+    els.panel.innerHTML = `<div class="empty">${esc(t('elements.empty'))}</div>`
     return
   }
   const needle = state.search.elements ?? ''
   const doc = new DOMParser().parseFromString(snap.html, 'text/html')
-  els.panel.innerHTML = `<div class="dom">${domHtml(doc.documentElement, 0, needle)}${snap.htmlTruncated ? '<div class="t-cmt">… truncated</div>' : ''}</div>`
+  els.panel.innerHTML = `<div class="dom">${domHtml(doc.documentElement, 0, needle)}${snap.htmlTruncated ? `<div class="t-cmt">${esc(t('common.truncated'))}</div>` : ''}</div>`
   q('#expand-all').addEventListener('click', () => els.panel.querySelectorAll('details').forEach(d => (d.open = true)))
-  q('#copy-html').addEventListener('click', () => copy(snap.html, 'HTML copied'))
+  q('#copy-html').addEventListener('click', () => copy(snap.html, t('toast.htmlCopied')))
 }
 function attrsHtml(el, needle) {
   return [...el.attributes].map(a => ` <span class="t-attr">${mark(a.name, needle)}</span>=<span class="t-val">"${mark(a.value, needle)}"</span>`).join('')
@@ -597,21 +600,21 @@ function renderApplication() {
   els.toolbar.innerHTML = snapshotToolbar()
   bindSnapshotSelect(renderApplication)
   if (!snap) {
-    els.panel.innerHTML = `<div class="empty">This recording has no storage snapshots.</div>`
+    els.panel.innerHTML = `<div class="empty">${esc(t('application.empty'))}</div>`
     return
   }
   const prev = prevSnapshot(snap)
-  const table = (title, cur, before, cols = ['Key', 'Value']) => {
+  const table = (title, cur, before, cols = [t('application.col.key'), t('application.col.value')]) => {
     const keys = [...new Set([...Object.keys(cur ?? {}), ...Object.keys(before ?? {})])]
-    if (!keys.length) return `<div class="sec">${title}</div><div class="empty" style="padding:8px;text-align:left">Empty</div>`
-    return `<div class="sec">${title}</div><table class="kvt"><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${keys
+    if (!keys.length) return `<div class="sec">${title}</div><div class="empty" style="padding:8px;text-align:left">${esc(t('application.sectionEmpty'))}</div>`
+    return `<div class="sec">${title}</div><table class="kvt"><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${keys
       .map(k => {
         const has = cur && k in cur
         const had = before && k in before
         const diff = !prev ? '' : has && !had ? 'added' : !has && had ? 'removed' : cur[k] !== before[k] ? 'changed' : ''
         const v = has ? cur[k] : before[k]
         const parsed = tryJson(v)
-        return `<tr class="${diff}"><td>${esc(k)}${diff ? `<span class="diff-tag ${diff}">${diff}</span>` : ''}</td><td>${parsed.ok && typeof parsed.value === 'object' ? highlightJson(parsed.value) : esc(v)}</td></tr>`
+        return `<tr class="${diff}"><td>${esc(k)}${diff ? `<span class="diff-tag ${diff}">${esc(t(`diff.${diff}`))}</span>` : ''}</td><td>${parsed.ok && typeof parsed.value === 'object' ? highlightJson(parsed.value) : esc(v)}</td></tr>`
       })
       .join('')}</table>`
   }
@@ -619,30 +622,30 @@ function renderApplication() {
   const cookies = snap.cookies ?? []
   const prevCookies = cookieMap(prev?.cookies)
   const cookieRows = cookies.length
-    ? `<table class="kvt"><tr><th>Name</th><th>Value</th><th>Domain</th><th>Path</th><th>Expires</th><th>HttpOnly</th><th>Secure</th><th>SameSite</th></tr>${cookies
+    ? `<table class="kvt"><tr>${['name', 'value', 'domain', 'path', 'expires'].map(c => `<th>${esc(t(`application.col.${c}`))}</th>`).join('')}<th>HttpOnly</th><th>Secure</th><th>SameSite</th></tr>${cookies
         .map(c => {
           const diff = !prev ? '' : !(c.name in prevCookies) ? 'added' : prevCookies[c.name] !== JSON.stringify(c) ? 'changed' : ''
-          return `<tr class="${diff}"><td>${esc(c.name)}${diff ? `<span class="diff-tag ${diff}">${diff}</span>` : ''}</td><td>${esc(c.value)}</td><td>${esc(c.domain)}</td><td>${esc(c.path)}</td><td>${c.expires > 0 ? new Date(c.expires * 1000).toISOString() : 'Session'}</td><td>${c.httpOnly ? '✓' : ''}</td><td>${c.secure ? '✓' : ''}</td><td>${esc(c.sameSite)}</td></tr>`
+          return `<tr class="${diff}"><td>${esc(c.name)}${diff ? `<span class="diff-tag ${diff}">${esc(t(`diff.${diff}`))}</span>` : ''}</td><td>${esc(c.value)}</td><td>${esc(c.domain)}</td><td>${esc(c.path)}</td><td>${c.expires > 0 ? new Date(c.expires * 1000).toISOString() : esc(t('application.cookieSession'))}</td><td>${c.httpOnly ? '✓' : ''}</td><td>${c.secure ? '✓' : ''}</td><td>${esc(c.sameSite)}</td></tr>`
         })
         .join('')}</table>`
-    : `<div class="empty" style="padding:8px;text-align:left">No cookies</div>`
+    : `<div class="empty" style="padding:8px;text-align:left">${esc(t('application.noCookies'))}</div>`
   els.panel.innerHTML = `<div class="d-body">
-    <dl class="kv"><dt>URL</dt><dd>${esc(snap.url)}</dd><dt>Title</dt><dd>${esc(snap.title)}</dd><dt>Compared with</dt><dd>${prev ? `${fmtT(prev.t)} · ${esc(prev.reason)}` : 'first snapshot'}</dd></dl>
-    ${table('Local storage', snap.localStorage, prev?.localStorage)}
-    ${table('Session storage', snap.sessionStorage, prev?.sessionStorage)}
-    <div class="sec">Cookies</div>${cookieRows}</div>`
+    <dl class="kv"><dt>URL</dt><dd>${esc(snap.url)}</dd><dt>${esc(t('application.title'))}</dt><dd>${esc(snap.title)}</dd><dt>${esc(t('application.comparedWith'))}</dt><dd>${prev ? `${fmtT(prev.t)} · ${esc(prev.reason)}` : esc(t('application.firstSnapshot'))}</dd></dl>
+    ${table(esc(t('application.local')), snap.localStorage, prev?.localStorage)}
+    ${table(esc(t('application.session')), snap.sessionStorage, prev?.sessionStorage)}
+    <div class="sec">${esc(t('application.cookies'))}</div>${cookieRows}</div>`
 }
 
 // Performance
 const METRIC_CHARTS = [
-  { key: 'jsHeapUsed', label: 'JS heap used', fmt: v => fmtBytes(v) },
-  { key: 'nodes', label: 'DOM nodes', fmt: v => String(v) },
-  { key: 'listeners', label: 'Event listeners', fmt: v => String(v) },
-  { key: 'layouts', label: 'Layouts (cumulative)', fmt: v => String(v) },
+  { key: 'jsHeapUsed', label: 'performance.heap', fmt: v => fmtBytes(v) },
+  { key: 'nodes', label: 'performance.nodes', fmt: v => String(v) },
+  { key: 'listeners', label: 'performance.listeners', fmt: v => String(v) },
+  { key: 'layouts', label: 'performance.layouts', fmt: v => String(v) },
 ]
 function renderPerformance() {
   const m = state.s.metrics
-  els.toolbar.innerHTML = `<span class="note">${m.length} samples · every ~250 ms · click a chart to seek</span>`
+  els.toolbar.innerHTML = `<span class="note">${esc(t('performance.note', { n: m.length }))}</span>`
   const W = 600
   const H = 90
   const chart = c => {
@@ -652,7 +655,7 @@ function renderPerformance() {
     const y = v => H - 8 - ((v - min) / (max - min || 1)) * (H - 16)
     const pts = m.map(x => `${((x.t / (state.duration || 1)) * W).toFixed(1)},${y(x[c.key] ?? 0).toFixed(1)}`).join(' ')
     const at = [...m].reverse().find(x => x.t <= state.t) ?? m[0]
-    return `<div class="chart" data-chart="${c.key}"><h4><span>${c.label}</span><span class="mono" data-val="${c.key}">${at ? c.fmt(at[c.key]) : '—'}</span></h4>
+    return `<div class="chart" data-chart="${c.key}"><h4><span>${esc(t(c.label))}</span><span class="mono" data-val="${c.key}">${at ? c.fmt(at[c.key]) : '—'}</span></h4>
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-key="${c.key}"><polyline points="${pts}" fill="none" stroke="var(--blue)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
       ${state.s.errors.map(e => `<line x1="${(e.t / (state.duration || 1)) * W}" x2="${(e.t / (state.duration || 1)) * W}" y1="0" y2="${H}" stroke="var(--red)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`).join('')}
       <line class="perf-now" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div>`
@@ -664,8 +667,8 @@ function renderPerformance() {
       return `<tr><td>${esc(pathOf(p.url))}</td><td>${fmtMs(n.domainLookupEnd - n.domainLookupStart)}</td><td>${fmtMs(n.connectEnd - n.connectStart)}</td><td>${fmtMs(n.responseStart - n.requestStart)}</td><td>${fmtMs(n.domContentLoadedEventEnd)}</td><td>${fmtMs(n.loadEventEnd)}</td><td>${fmtMs(fcp)}</td><td>${fmtBytes(n.transferSize)}</td></tr>`
     })
     .join('')
-  els.panel.innerHTML = `<div class="charts">${m.length ? METRIC_CHARTS.map(chart).join('') : '<div class="empty">No metric samples.</div>'}
-    <div><div class="sec">Page loads</div>${nav ? `<table class="kvt"><tr><th>Page</th><th>DNS</th><th>Connect</th><th>TTFB</th><th>DOMContentLoaded</th><th>Load</th><th>FCP</th><th>Transfer</th></tr>${nav}</table>` : '<div class="empty" style="padding:8px;text-align:left">No full page loads (single-page navigations only).</div>'}</div></div>`
+  els.panel.innerHTML = `<div class="charts">${m.length ? METRIC_CHARTS.map(chart).join('') : `<div class="empty">${esc(t('performance.noSamples'))}</div>`}
+    <div><div class="sec">${esc(t('performance.pageLoads'))}</div>${nav ? `<table class="kvt"><tr><th>${esc(t('performance.col.page'))}</th><th>DNS</th><th>${esc(t('performance.col.connect'))}</th><th>TTFB</th><th>DOMContentLoaded</th><th>${esc(t('performance.col.load'))}</th><th>FCP</th><th>${esc(t('performance.col.transfer'))}</th></tr>${nav}</table>` : `<div class="empty" style="padding:8px;text-align:left">${esc(t('performance.noLoads'))}</div>`}</div></div>`
   els.panel.querySelectorAll('svg[data-key]').forEach(svg =>
     svg.addEventListener('click', e => {
       const b = svg.getBoundingClientRect()
@@ -677,27 +680,33 @@ function renderPerformance() {
 // Environment
 function renderEnvironment() {
   const s = state.s
-  els.toolbar.innerHTML = `<button class="mini" id="copy-summary">Copy summary for Claude</button><button class="mini" id="copy-json">Copy session JSON</button>`
+  els.toolbar.innerHTML = `<button class="mini" id="copy-summary">${esc(t('environment.copySummary'))}</button><button class="mini" id="copy-json">${esc(t('environment.copyJson'))}</button>`
   const errs = s.errors.length + s.console.filter(c => levelOf(c) === 'error').length
+  const dt = key => `<dt>${esc(t(`environment.${key}`))}</dt>`
   els.panel.innerHTML = `<div class="d-body"><dl class="kv">
-    <dt>Title</dt><dd>${esc(s.title)}</dd>
-    <dt>Recorded</dt><dd>${esc(new Date(s.startedAt).toLocaleString())}</dd>
-    <dt>Duration</dt><dd>${fmtT(s.duration)}</dd>
-    <dt>Result</dt><dd>${s.result?.ok === false ? `<span style="color:var(--red)">failed: ${esc(s.result.error)}</span>` : 'finished'}</dd>
-    <dt>Browser</dt><dd>${esc(s.env?.browser?.name)} ${esc(s.env?.browser?.version)}</dd>
-    <dt>Viewport</dt><dd>${s.env?.viewport ? `${s.env.viewport.width} × ${s.env.viewport.height}` : '—'}</dd>
-    <dt>User agent</dt><dd>${esc(s.env?.userAgent)}</dd>
-    <dt>Platform</dt><dd>${esc(s.env?.platform)}</dd>
-    <dt>Recording</dt><dd>${esc(state.key)}</dd></dl>
-    <div class="sec">Counts</div><dl class="kv">
-    <dt>Actions</dt><dd>${s.actions.length} (${s.actions.filter(a => !a.ok).length} failed)</dd>
-    <dt>Requests</dt><dd>${s.network.length} (${s.network.filter(isBadNet).length} failed)</dd>
-    <dt>Console</dt><dd>${s.console.length}</dd>
-    <dt>Errors</dt><dd>${errs}</dd>
-    <dt>Snapshots</dt><dd>${s.snapshots.length}</dd>
-    <dt>Metric samples</dt><dd>${s.metrics.length}</dd></dl></div>`
-  q('#copy-summary').addEventListener('click', () => copy(summaryForClaude(), 'Summary copied'))
-  q('#copy-json').addEventListener('click', () => copy(JSON.stringify(s, null, 2), 'Session JSON copied'))
+    ${dt('title')}<dd>${esc(s.title)}</dd>
+    ${dt('recorded')}<dd>${esc(new Date(s.startedAt).toLocaleString())}</dd>
+    ${dt('duration')}<dd>${fmtT(s.duration)}</dd>
+    ${s.source?.request?.text ? `${dt('request')}<dd>${esc(s.source.request.text)}</dd>` : ''}
+    ${dt('result')}<dd>${
+      resultOf(s)
+        ? `<span style="color:var(${resultOf(s) === 'pass' ? '--green' : resultOf(s) === 'fail' ? '--red' : '--muted'})">${RESULT_MARK[resultOf(s)] ?? '?'} ${esc(t(`result.${resultOf(s)}`))}</span>${s.source?.scenario?.note ? ` · ${esc(s.source.scenario.note)}` : ''}`
+        : esc(t('environment.finished'))
+    }</dd>
+    ${dt('browser')}<dd>${esc(s.env?.browser?.name)} ${esc(s.env?.browser?.version)}</dd>
+    ${dt('viewport')}<dd>${s.env?.viewport ? `${s.env.viewport.width} × ${s.env.viewport.height}` : '—'}</dd>
+    ${dt('userAgent')}<dd>${esc(s.env?.userAgent)}</dd>
+    ${dt('platform')}<dd>${esc(s.env?.platform)}</dd>
+    ${dt('recording')}<dd>${esc(state.key)}</dd></dl>
+    <div class="sec">${esc(t('environment.counts'))}</div><dl class="kv">
+    ${dt('actions')}<dd>${esc(t('environment.withFailed', { n: s.actions.length, failed: s.actions.filter(a => !a.ok).length }))}</dd>
+    ${dt('requests')}<dd>${esc(t('environment.withFailed', { n: s.network.length, failed: s.network.filter(isBadNet).length }))}</dd>
+    ${dt('console')}<dd>${s.console.length}</dd>
+    ${dt('errors')}<dd>${errs}</dd>
+    ${dt('snapshots')}<dd>${s.snapshots.length}</dd>
+    ${dt('metricSamples')}<dd>${s.metrics.length}</dd></dl></div>`
+  q('#copy-summary').addEventListener('click', () => copy(summaryForClaude(), t('toast.summaryCopied')))
+  q('#copy-json').addEventListener('click', () => copy(JSON.stringify(s, null, 2), t('toast.jsonCopied')))
 }
 
 // ---------- details ----------
@@ -716,9 +725,9 @@ function renderDetails() {
   if (item.kind === 'console') return renderConsoleDetails(item.ref)
   if (item.kind === 'error') return renderErrorDetails(item.ref)
   if (item.kind === 'action') return renderActionDetails(item.ref)
-  if (item.kind === 'nav') return renderGenericDetails(`Navigated to ${item.ref.url}`, `<dl class="kv"><dt>URL</dt><dd>${esc(item.ref.url)}</dd><dt>At</dt><dd>${fmtT(item.ref.t)}</dd></dl>`)
+  if (item.kind === 'nav') return renderGenericDetails(t('details.navigated', { url: item.ref.url }), `<dl class="kv"><dt>URL</dt><dd>${esc(item.ref.url)}</dd><dt>${esc(t('details.at'))}</dt><dd>${fmtT(item.ref.t)}</dd></dl>`)
 }
-const closeBtn = `<button class="d-close" id="d-close" title="Close (Esc)" aria-label="Close">✕</button>`
+const closeBtn = () => `<button class="d-close" id="d-close" title="${esc(t('details.close.title'))}" aria-label="${esc(t('details.close'))}">✕</button>`
 function bindDetailsCommon() {
   q('#d-close')?.addEventListener('click', closeDetails)
   els.details.querySelectorAll('[data-jump]').forEach(a =>
@@ -738,24 +747,18 @@ function closeDetails() {
   saveHash()
 }
 function renderGenericDetails(title, body) {
-  els.details.innerHTML = `<div class="d-head"><span class="d-title">${esc(title)}</span>${closeBtn}</div><div class="d-body">${body}</div>`
+  els.details.innerHTML = `<div class="d-head"><span class="d-title">${esc(title)}</span>${closeBtn()}</div><div class="d-body">${body}</div>`
   bindDetailsCommon()
 }
 const related = (t, { before = 0.6, after = 0.3, skip } = {}) =>
   state.timeline.filter(i => i.id !== skip && i.bad && i.t >= t - before && i.t <= t + after)
 const relatedHtml = list =>
   list.length
-    ? `<div class="sec">Around this moment</div>${list.map(i => `<div><span class="link" data-jump="${esc(i.id)}">${fmtT(i.t)} ${esc(i.label)}</span></div>`).join('')}`
+    ? `<div class="sec">${esc(t('details.around'))}</div>${list.map(i => `<div><span class="link" data-jump="${esc(i.id)}">${fmtT(i.t)} ${esc(i.label)}</span></div>`).join('')}`
     : ''
 
 function renderNetDetails(n) {
-  const tabs = [
-    ['headers', 'Headers'],
-    ['payload', 'Payload'],
-    ['preview', 'Preview'],
-    ['response', 'Response'],
-    ['timing', 'Timing'],
-  ]
+  const tabs = ['headers', 'payload', 'preview', 'response', 'timing']
   const dt = state.detailTab ?? 'headers'
   const kv = obj =>
     Object.keys(obj ?? {}).length
@@ -763,21 +766,22 @@ function renderNetDetails(n) {
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
           .join('')}</dl>`
-      : '<div class="empty" style="padding:6px;text-align:left">None</div>'
+      : `<div class="empty" style="padding:6px;text-align:left">${esc(t('details.none'))}</div>`
   let body = ''
   if (dt === 'headers') {
-    body = `<div class="sec">General</div><dl class="kv">
-      <dt>Request URL</dt><dd>${esc(n.url)}</dd><dt>Request method</dt><dd>${esc(n.method)}</dd>
-      <dt>Status code</dt><dd>${n.failure ? `<span style="color:var(--red)">${esc(n.failure)}</span>` : `${n.status ?? '—'} ${esc(n.statusText)}`}</dd>
-      <dt>Remote address</dt><dd>${n.remote ? `${esc(n.remote.ipAddress)}:${n.remote.port}` : '—'}</dd>
-      <dt>Resource type</dt><dd>${esc(n.resourceType)}${n.isNavigation ? ' (navigation)' : ''}</dd>
-      <dt>Started</dt><dd>${fmtT(n.t)}</dd><dt>Duration</dt><dd>${fmtMs((endOf(n) - n.t) * 1000)}</dd></dl>
-      <div class="sec">Response headers</div>${kv(n.responseHeaders)}<div class="sec">Request headers</div>${kv(n.requestHeaders)}`
+    const dt = key => `<dt>${esc(t(`details.${key}`))}</dt>`
+    body = `<div class="sec">${esc(t('details.general'))}</div><dl class="kv">
+      ${dt('requestUrl')}<dd>${esc(n.url)}</dd>${dt('requestMethod')}<dd>${esc(n.method)}</dd>
+      ${dt('statusCode')}<dd>${n.failure ? `<span style="color:var(--red)">${esc(n.failure)}</span>` : `${n.status ?? '—'} ${esc(n.statusText)}`}</dd>
+      ${dt('remoteAddress')}<dd>${n.remote ? `${esc(n.remote.ipAddress)}:${n.remote.port}` : '—'}</dd>
+      ${dt('resourceType')}<dd>${esc(n.resourceType)}${n.isNavigation ? ` ${esc(t('details.navigation'))}` : ''}</dd>
+      ${dt('started')}<dd>${fmtT(n.t)}</dd>${dt('duration')}<dd>${fmtMs((endOf(n) - n.t) * 1000)}</dd></dl>
+      <div class="sec">${esc(t('details.responseHeaders'))}</div>${kv(n.responseHeaders)}<div class="sec">${esc(t('details.requestHeaders'))}</div>${kv(n.requestHeaders)}`
   } else if (dt === 'payload') {
-    if (!n.postData) body = '<div class="empty" style="text-align:left">This request has no payload.</div>'
+    if (!n.postData) body = `<div class="empty" style="text-align:left">${esc(t('details.noPayload'))}</div>`
     else {
       const j = tryJson(n.postData)
-      body = `<div class="sec">Request payload</div><pre class="code">${j.ok ? highlightJson(j.value) : esc(n.postData)}</pre>`
+      body = `<div class="sec">${esc(t('details.requestPayload'))}</div><pre class="code">${j.ok ? highlightJson(j.value) : esc(n.postData)}</pre>`
     }
     const qs = (() => {
       try {
@@ -786,16 +790,16 @@ function renderNetDetails(n) {
         return {}
       }
     })()
-    if (Object.keys(qs).length) body += `<div class="sec">Query string</div>${kv(qs)}`
+    if (Object.keys(qs).length) body += `<div class="sec">${esc(t('details.queryString'))}</div>${kv(qs)}`
   } else if (dt === 'preview') {
     const j = n.body != null ? tryJson(n.body) : { ok: false }
-    body = j.ok ? jsonTree(j.value) : n.body != null ? `<pre class="code">${esc(n.body)}</pre>` : `<div class="empty" style="text-align:left">${n.bodyEncoding === 'binary' ? `Binary body (${fmtBytes(n.bodySize)})` : 'No response body recorded.'}</div>`
+    body = j.ok ? jsonTree(j.value) : n.body != null ? `<pre class="code">${esc(n.body)}</pre>` : `<div class="empty" style="text-align:left">${esc(n.bodyEncoding === 'binary' ? t('details.binaryBody', { size: fmtBytes(n.bodySize) }) : t('details.noBody'))}</div>`
   } else if (dt === 'response') {
-    body = n.body != null ? `<pre class="code">${esc(n.body)}${n.bodyTruncated ? '\n… truncated' : ''}</pre>` : `<div class="empty" style="text-align:left">No response body recorded.</div>`
+    body = n.body != null ? `<pre class="code">${esc(n.body)}${n.bodyTruncated ? `\n${esc(t('common.truncated'))}` : ''}</pre>` : `<div class="empty" style="text-align:left">${esc(t('details.noBody'))}</div>`
   } else if (dt === 'timing') body = timingHtml(n)
   els.details.innerHTML = `<div class="d-head"><span class="d-title" title="${esc(n.url)}">${esc(n.method)} ${esc(pathOf(n.url))}</span>
-    <div class="d-tabs">${tabs.map(([v, l]) => `<button data-dtab="${v}" class="${v === dt ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="d-actions"><button id="cp-curl">cURL</button><button id="cp-fetch">fetch</button><button id="cp-claude" title="Copy a summary to paste to Claude">For Claude</button></div>${closeBtn}</div>
+    <div class="d-tabs">${tabs.map(v => `<button data-dtab="${v}" class="${v === dt ? 'on' : ''}">${esc(t(`details.tab.${v}`))}</button>`).join('')}</div>
+    <div class="d-actions"><button id="cp-curl">cURL</button><button id="cp-fetch">fetch</button><button id="cp-claude" title="${esc(t('details.forClaude.title'))}">${esc(t('details.forClaude'))}</button></div>${closeBtn()}</div>
     <div class="d-body">${body}${relatedHtml(related(endOf(n), { skip: n.id, before: 0.2, after: 0.4 }))}</div>`
   els.details.querySelectorAll('[data-dtab]').forEach(b =>
     b.addEventListener('click', () => {
@@ -803,36 +807,37 @@ function renderNetDetails(n) {
       renderNetDetails(n)
     }),
   )
-  q('#cp-curl').addEventListener('click', () => copy(curlOf(n), 'cURL copied'))
-  q('#cp-fetch').addEventListener('click', () => copy(fetchOf(n), 'fetch() copied'))
-  q('#cp-claude').addEventListener('click', () => copy(requestForClaude(n), 'Summary copied'))
+  q('#cp-curl').addEventListener('click', () => copy(curlOf(n), t('toast.curlCopied')))
+  q('#cp-fetch').addEventListener('click', () => copy(fetchOf(n), t('toast.fetchCopied')))
+  q('#cp-claude').addEventListener('click', () => copy(requestForClaude(n), t('toast.summaryCopied')))
   bindDetailsCommon()
 }
 function timingHtml(n) {
   const tm = n.timing
   const total = (endOf(n) - n.t) * 1000
-  if (!tm) return `<div class="empty" style="text-align:left">No timing recorded.</div>`
+  if (!tm) return `<div class="empty" style="text-align:left">${esc(t('details.noTiming'))}</div>`
   const ph = (a, b) => (a >= 0 && b >= 0 && b >= a ? b - a : null)
   const phases = [
-    ['DNS lookup', tm.domainLookupStart, tm.domainLookupEnd, 'var(--green)'],
-    ['Initial connection', tm.connectStart, tm.connectEnd, 'var(--yellow)'],
-    ['SSL', tm.secureConnectionStart, tm.connectEnd, 'var(--purple)'],
-    ['Waiting for server (TTFB)', tm.requestStart, tm.responseStart, 'color-mix(in srgb, var(--green) 85%, transparent)'],
-    ['Content download', tm.responseStart, tm.responseEnd, 'var(--blue)'],
+    ['dns', tm.domainLookupStart, tm.domainLookupEnd, 'var(--green)'],
+    ['connect', tm.connectStart, tm.connectEnd, 'var(--yellow)'],
+    ['ssl', tm.secureConnectionStart, tm.connectEnd, 'var(--purple)'],
+    ['ttfb', tm.requestStart, tm.responseStart, 'color-mix(in srgb, var(--green) 85%, transparent)'],
+    ['download', tm.responseStart, tm.responseEnd, 'var(--blue)'],
   ]
   const span = Math.max(total, tm.responseEnd > 0 ? tm.responseEnd : 0, 1)
   const rows = phases
-    .map(([label, a, b, color]) => {
+    .map(([phase, a, b, color]) => {
       const d = ph(a, b)
-      if (d == null || (label === 'SSL' && tm.secureConnectionStart <= 0)) return `<span>${label}</span><div class="bar-track"></div><span class="ms">—</span>`
+      const label = esc(t(`details.timing.${phase}`))
+      if (d == null || (phase === 'ssl' && tm.secureConnectionStart <= 0)) return `<span>${label}</span><div class="bar-track"></div><span class="ms">—</span>`
       const left = Math.min((a / span) * 100, 99)
       const width = Math.min(Math.max((d / span) * 100, 1), 100 - left)
       return `<span>${label}</span><div class="bar-track"><div class="bar" style="left:${left}%;width:${width}%;background:${color}"></div></div><span class="ms">${fmtMs(d)}</span>`
     })
     .join('')
   const sz = n.sizes
-  return `<div class="timing">${rows}<span><b>Total</b></span><div></div><span class="ms"><b>${fmtMs(total)}</b></span></div>
-    ${sz ? `<div class="sec">Sizes</div><dl class="kv"><dt>Request headers</dt><dd>${fmtBytes(sz.requestHeadersSize)}</dd><dt>Request body</dt><dd>${fmtBytes(sz.requestBodySize)}</dd><dt>Response headers</dt><dd>${fmtBytes(sz.responseHeadersSize)}</dd><dt>Response body</dt><dd>${fmtBytes(sz.responseBodySize)}</dd></dl>` : ''}`
+  return `<div class="timing">${rows}<span><b>${esc(t('details.timing.total'))}</b></span><div></div><span class="ms"><b>${fmtMs(total)}</b></span></div>
+    ${sz ? `<div class="sec">${esc(t('details.sizes'))}</div><dl class="kv"><dt>${esc(t('details.requestHeaders'))}</dt><dd>${fmtBytes(sz.requestHeadersSize)}</dd><dt>${esc(t('details.requestBody'))}</dt><dd>${fmtBytes(sz.requestBodySize)}</dd><dt>${esc(t('details.responseHeaders'))}</dt><dd>${fmtBytes(sz.responseHeadersSize)}</dd><dt>${esc(t('details.responseBody'))}</dt><dd>${fmtBytes(sz.responseBodySize)}</dd></dl>` : ''}`
 }
 function jsonTree(value, key) {
   const label = key != null ? `<span class="j-key">${esc(JSON.stringify(key))}</span>: ` : ''
@@ -846,8 +851,8 @@ function renderConsoleDetails(c) {
   renderGenericDetails(
     `console.${c.level}`,
     `<pre class="code">${esc(c.text)}</pre>
-     <dl class="kv" style="margin-top:10px"><dt>Level</dt><dd>${esc(c.level)}</dd><dt>At</dt><dd>${fmtT(c.t)}</dd><dt>Source</dt><dd>${esc(c.location?.url ?? '—')}${c.location?.url ? `:${(c.location.lineNumber ?? 0) + 1}:${(c.location.columnNumber ?? 0) + 1}` : ''}</dd></dl>
-     ${args.length ? `<div class="sec">Arguments</div>${args.map(a => `<pre class="code">${highlightJson(a)}</pre>`).join('')}` : ''}
+     <dl class="kv" style="margin-top:10px"><dt>${esc(t('details.level'))}</dt><dd>${esc(c.level)}</dd><dt>${esc(t('details.at'))}</dt><dd>${fmtT(c.t)}</dd><dt>${esc(t('details.source'))}</dt><dd>${esc(c.location?.url ?? '—')}${c.location?.url ? `:${(c.location.lineNumber ?? 0) + 1}:${(c.location.columnNumber ?? 0) + 1}` : ''}</dd></dl>
+     ${args.length ? `<div class="sec">${esc(t('details.arguments'))}</div>${args.map(a => `<pre class="code">${highlightJson(a)}</pre>`).join('')}` : ''}
      ${relatedHtml(related(c.t, { skip: c.id }))}`,
   )
 }
@@ -855,22 +860,23 @@ function renderErrorDetails(e) {
   renderGenericDetails(
     `Uncaught ${e.name}`,
     `<pre class="code" style="color:var(--red)">${esc(e.name)}: ${esc(e.message)}</pre>
-     <div class="sec">Stack trace</div><div class="stack">${esc(e.stack || '(no stack)')}</div>
-     <dl class="kv" style="margin-top:10px"><dt>At</dt><dd>${fmtT(e.t)}</dd></dl>
+     <div class="sec">${esc(t('details.stackTrace'))}</div><div class="stack">${esc(e.stack || t('details.noStack'))}</div>
+     <dl class="kv" style="margin-top:10px"><dt>${esc(t('details.at'))}</dt><dd>${fmtT(e.t)}</dd></dl>
      ${relatedHtml(related(e.t, { skip: e.id, before: 1 }))}
-     <div class="sec">Copy</div><button class="mini" id="cp-err">For Claude</button>`,
+     <div class="sec">${esc(t('details.copy'))}</div><button class="mini" id="cp-err">${esc(t('details.forClaude'))}</button>`,
   )
-  q('#cp-err').addEventListener('click', () => copy(errorForClaude(e), 'Summary copied'))
+  q('#cp-err').addEventListener('click', () => copy(errorForClaude(e), t('toast.summaryCopied')))
 }
+const dtd = key => `<dt>${esc(t(`details.${key}`))}</dt>`
 function renderActionDetails(a) {
   renderGenericDetails(
     `${a.kind} ${a.label ?? a.selector ?? a.url ?? ''}`,
-    `<dl class="kv"><dt>Action</dt><dd>${esc(a.kind)}</dd>
-      ${a.selector ? `<dt>Selector</dt><dd>${esc(a.selector)}</dd>` : ''}${a.label ? `<dt>Label</dt><dd>${esc(a.label)}</dd>` : ''}
-      ${a.value != null ? `<dt>Value</dt><dd>${esc(a.value)}</dd>` : ''}${a.url ? `<dt>URL</dt><dd>${esc(a.url)}</dd>` : ''}${a.key ? `<dt>Key</dt><dd>${esc(a.key)}</dd>` : ''}
-      <dt>Page</dt><dd>${esc(a.pageUrl ?? '')}</dd><dt>Started</dt><dd>${fmtT(a.t)}</dd><dt>Duration</dt><dd>${a.end != null ? fmtMs((a.end - a.t) * 1000) : '—'}</dd>
-      <dt>Outcome</dt><dd>${a.ok ? 'ok' : `<span style="color:var(--red)">${esc(a.error)}</span>`}</dd></dl>
-     <div class="sec">State after this action</div><button class="mini" id="a-dom">Show DOM</button> <button class="mini" id="a-storage">Show storage</button>
+    `<dl class="kv">${dtd('action')}<dd>${esc(a.kind)}</dd>
+      ${a.selector ? `${dtd('selector')}<dd>${esc(a.selector)}</dd>` : ''}${a.label ? `${dtd('label')}<dd>${esc(a.label)}</dd>` : ''}
+      ${a.value != null ? `${dtd('value')}<dd>${esc(a.value)}</dd>` : ''}${a.url ? `<dt>URL</dt><dd>${esc(a.url)}</dd>` : ''}${a.key ? `${dtd('key')}<dd>${esc(a.key)}</dd>` : ''}
+      ${dtd('page')}<dd>${esc(a.pageUrl ?? '')}</dd>${dtd('started')}<dd>${fmtT(a.t)}</dd>${dtd('duration')}<dd>${a.end != null ? fmtMs((a.end - a.t) * 1000) : '—'}</dd>
+      ${dtd('outcome')}<dd>${a.ok ? esc(t('details.ok')) : `<span style="color:var(--red)">${esc(a.error)}</span>`}</dd></dl>
+     <div class="sec">${esc(t('details.stateAfter'))}</div><button class="mini" id="a-dom">${esc(t('details.showDom'))}</button> <button class="mini" id="a-storage">${esc(t('details.showStorage'))}</button>
      ${relatedHtml(related(a.end ?? a.t, { skip: a.id, before: 0.2, after: 0.6 }))}`,
   )
   const goSnap = tab => {
@@ -923,22 +929,22 @@ function summaryForClaude() {
 }
 
 // ---------- now card, playhead, row states ----------
-function renderNow(t) {
+function renderNow(at) {
   const s = state.s
-  const url = [...s.navigations].reverse().find(v => v.t <= t + 0.001)?.url ?? s.snapshots[0]?.url ?? ''
-  const act = [...s.actions].reverse().find(a => a.t <= t + 0.001)
-  const actRunning = act && (act.end == null || t <= act.end)
-  const inflight = s.network.filter(n => n.t <= t && t < endOf(n))
-  const lastLog = [...s.console].reverse().find(c => c.t <= t && t - c.t < 2.5)
-  const lastErr = [...s.errors].reverse().find(e => e.t <= t && t - e.t < 4)
-  const lastBadNet = [...s.network].reverse().find(n => isBadNet(n) && endOf(n) <= t && t - endOf(n) < 4)
+  const url = [...s.navigations].reverse().find(v => v.t <= at + 0.001)?.url ?? s.snapshots[0]?.url ?? ''
+  const act = [...s.actions].reverse().find(a => a.t <= at + 0.001)
+  const actRunning = act && (act.end == null || at <= act.end)
+  const inflight = s.network.filter(n => n.t <= at && at < endOf(n))
+  const lastLog = [...s.console].reverse().find(c => c.t <= at && at - c.t < 2.5)
+  const lastErr = [...s.errors].reverse().find(e => e.t <= at && at - e.t < 4)
+  const lastBadNet = [...s.network].reverse().find(n => isBadNet(n) && endOf(n) <= at && at - endOf(n) < 4)
   const row = (k, v, bad = false) => `<div class="now-row"><span class="k">${k}</span><span class="v ${bad ? 'bad' : ''}">${v}</span></div>`
-  els.now.innerHTML = `<h3>At ${fmtT(t)}</h3>
-    ${row('Page', esc(pathOf(url)) || '—')}
-    ${row('Action', act ? `${esc(act.kind)} ${esc(act.label ?? act.selector ?? pathOf(act.url ?? ''))}${actRunning ? ' <span style="color:var(--accent)">running…</span>' : ''}` : '—', act && !act.ok)}
-    ${row('In flight', inflight.length ? inflight.map(n => `${esc(n.method)} ${esc(pathOf(n.url))}`).join(', ') : '—')}
-    ${row('Console', lastLog ? `${esc(lastLog.level)}: ${esc(lastLog.text)}` : '—', lastLog && levelOf(lastLog) === 'error')}
-    ${lastErr || lastBadNet ? row('Problem', lastErr ? `${esc(lastErr.name)}: ${esc(lastErr.message)}` : `${esc(lastBadNet.method)} ${esc(pathOf(lastBadNet.url))} → ${lastBadNet.failure ?? lastBadNet.status}`, true) : ''}`
+  els.now.innerHTML = `<h3>${esc(t('now.at', { t: fmtT(at) }))}</h3>
+    ${row(esc(t('now.page')), esc(pathOf(url)) || '—')}
+    ${row(esc(t('now.action')), act ? `${esc(act.kind)} ${esc(act.label ?? act.selector ?? pathOf(act.url ?? ''))}${actRunning ? ` <span style="color:var(--accent)">${esc(t('now.running'))}</span>` : ''}` : '—', act && !act.ok)}
+    ${row(esc(t('now.inFlight')), inflight.length ? inflight.map(n => `${esc(n.method)} ${esc(pathOf(n.url))}`).join(', ') : '—')}
+    ${row(esc(t('now.console')), lastLog ? `${esc(lastLog.level)}: ${esc(lastLog.text)}` : '—', lastLog && levelOf(lastLog) === 'error')}
+    ${lastErr || lastBadNet ? row(esc(t('now.problem')), lastErr ? `${esc(lastErr.name)}: ${esc(lastErr.message)}` : `${esc(lastBadNet.method)} ${esc(pathOf(lastBadNet.url))} → ${lastBadNet.failure ?? lastBadNet.status}`, true) : ''}`
 }
 
 let lastNowKey = ''
@@ -1005,7 +1011,7 @@ function stepEvent(dir) {
 function nextError() {
   const bad = state.timeline.filter(i => i.bad)
   const target = bad.find(i => i.t > state.t + 0.06) ?? bad[0]
-  if (!target) return toast('No errors in this recording')
+  if (!target) return toast(t('toast.noErrors'))
   const tab = tabForKind(target.kind)
   switchTab(tab)
   selectItem(tab, target.id)
@@ -1032,6 +1038,88 @@ els.help.addEventListener('click', e => {
 })
 els.recSelect.addEventListener('change', () => loadRecording(els.recSelect.value))
 els.settingsBtn.addEventListener('click', () => toggleSettings())
+// The file manager's own name for it, so the button says where the folder opens.
+const fileManager = () => (/Mac/.test(navigator.platform) ? 'Finder' : /Win/.test(navigator.platform) ? 'Explorer' : t('fileManager.other'))
+els.revealBtn.addEventListener('click', revealRecording)
+async function revealRecording() {
+  if (!state.key) return
+  const res = await fetch('/api/reveal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: state.key }) })
+  if (!res.ok) toast(t('toast.revealFailed'))
+}
+
+// ---------- WebM -> MP4 ----------
+// The browser re-encodes the video itself: a hidden copy plays once at 1x
+// into a MediaRecorder that writes MP4 (H.264), and the result goes to the
+// server, which saves it next to the WebM. It takes as long as the video.
+const MP4_TYPES = ['video/mp4;codecs=avc1', 'video/mp4']
+const conversion = { job: null }
+const isWebm = () => /\.webm$/i.test(state.s?.video?.file ?? '')
+function showConvertButton() {
+  els.convertBtn.hidden = !isWebm() && !conversion.job
+  if (conversion.job) return
+  els.convertBtn.classList.remove('busy')
+  els.convertBtn.textContent = t('header.convert')
+  els.convertBtn.title = t('header.convert.title')
+}
+els.convertBtn.addEventListener('click', () => (conversion.job ? conversion.job.cancel() : convertToMp4()))
+async function convertToMp4() {
+  const type = MP4_TYPES.find(x => window.MediaRecorder?.isTypeSupported(x))
+  if (!type) return toast(t('toast.convertUnsupported'))
+  const key = state.key
+  const source = document.createElement('video')
+  source.muted = true
+  source.playsInline = true
+  source.preload = 'auto'
+  source.src = els.video.currentSrc || els.video.src
+  let isCancelled = false
+  const job = { cancel: () => ((isCancelled = true), source.pause(), source.dispatchEvent(new Event('ended'))) }
+  conversion.job = job
+  els.convertBtn.classList.add('busy')
+  els.convertBtn.title = t('header.convert.cancelTitle')
+  const progress = pct => (els.convertBtn.textContent = t('header.convert.progress', { pct }))
+  progress(0)
+  try {
+    await new Promise((resolve, reject) => {
+      source.addEventListener('loadedmetadata', resolve, { once: true })
+      source.addEventListener('error', () => reject(new Error('load')), { once: true })
+    })
+    const stream = source.captureStream()
+    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4_000_000 })
+    const chunks = []
+    recorder.ondataavailable = e => e.data.size && chunks.push(e.data)
+    const stopped = new Promise(r => (recorder.onstop = r))
+    const ended = new Promise(r => source.addEventListener('ended', r, { once: true }))
+    const onTime = () => source.duration && progress(Math.min(99, Math.floor((source.currentTime / source.duration) * 100)))
+    source.addEventListener('timeupdate', onTime)
+    recorder.start(1000)
+    await source.play()
+    await ended
+    source.removeEventListener('timeupdate', onTime)
+    recorder.stop()
+    await stopped
+    stream.getTracks().forEach(track => track.stop())
+    if (isCancelled) return toast(t('toast.convertCancelled'))
+    progress(100)
+    const res = await fetch(`/api/video?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'video/mp4' },
+      body: new Blob(chunks, { type: 'video/mp4' }),
+    })
+    if (!res.ok) throw new Error(`upload ${res.status}`)
+    conversion.job = null
+    toast(t('toast.convertDone'))
+    // Back to the same moment, now on the MP4.
+    if (state.key === key) await loadRecording(key, { t: getT(), tab: state.tab, sel: state.sel[state.tab] })
+  } catch (e) {
+    console.warn('dashcam: conversion failed', e)
+    if (!isCancelled) toast(t('toast.convertFailed'))
+  } finally {
+    source.removeAttribute('src')
+    source.load()
+    if (conversion.job === job) conversion.job = null
+    showConvertButton()
+  }
+}
 
 document.addEventListener('keydown', e => {
   const typing = /input|select|textarea/i.test(e.target.tagName) && e.target.type !== 'checkbox'
@@ -1099,7 +1187,10 @@ const SESSION = new URLSearchParams(location.search).get('session')
 
 function connectPane() {
   const es = new EventSource(`/api/control/stream${SESSION ? `?session=${encodeURIComponent(SESSION)}` : ''}`)
-  es.addEventListener('settings', e => receiveSettings(JSON.parse(e.data)))
+  es.addEventListener('settings', e => {
+    receiveSettings(JSON.parse(e.data))
+    refreshProblems()
+  })
   es.addEventListener('control', async e => {
     const cmd = JSON.parse(e.data)
     if (cmd.recording && cmd.recording !== state.key) await loadRecording(cmd.recording)
@@ -1122,12 +1213,15 @@ function connectPane() {
 // ---------- settings ----------
 // One page in place of the recording view; every change is saved at once to
 // the shared file and reaches the other open players through the server.
-const settingsView = { isOpen: false, category: CATEGORIES[0].id, meta: { file: '', version: '' } }
+const settingsView = { isOpen: false, category: CATEGORIES[0].id, meta: { file: '', version: '' }, problems: {} }
+// A field the person types into: saved after a pause, and never redrawn under their cursor.
+const isTextField = el => el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && el.type === 'text')
 
 async function loadSettings() {
   try {
     const r = await (await fetch('/api/settings')).json()
     settingsView.meta = { file: r.file, version: r.version }
+    settingsView.problems = r.problems ?? {}
     receiveSettings(r.values, { isFirst: true })
   } catch {
     applySettings({})
@@ -1137,6 +1231,7 @@ async function loadSettings() {
 // Brings the player in line with the settings; `prev` says what changed.
 function applySettings(prev) {
   const v = state.settings
+  if (prev['player.language'] !== v['player.language']) applyLanguage(Boolean(prev['player.language']))
   if (v['player.theme'] === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = v['player.theme']
   if (prev['player.speed'] !== v['player.speed']) {
@@ -1154,6 +1249,28 @@ function applySettings(prev) {
   }
 }
 
+// Puts every piece of text in the current language; `redraw` also redraws
+// what is on screen (left out on first load, before anything is drawn).
+function applyLanguage(redraw) {
+  setLanguage(resolveLanguage(state.settings['player.language']))
+  translateStatic()
+  els.revealBtn.title = t('header.reveal', { app: fileManager() })
+  els.revealBtn.setAttribute('aria-label', els.revealBtn.title)
+  showConvertButton()
+  els.play.setAttribute('aria-label', t(els.video.paused ? 'ctl.play' : 'ctl.pause'))
+  if (!redraw) return
+  if (!state.recordings.length) els.panel.innerHTML = `<div class="empty">${esc(t('rec.none'))}</div>`
+  if (state.s) {
+    state.timeline = normalize(state.s)
+    renderChips()
+    renderScrubber()
+    renderTabs()
+    renderTab()
+    update(true)
+  }
+  if (settingsView.isOpen) renderSettings()
+}
+
 function receiveSettings(values, { isFirst = false } = {}) {
   const next = normalizeSettings(values)
   if (!isFirst && JSON.stringify(next) === JSON.stringify(state.settings)) return
@@ -1161,7 +1278,16 @@ function receiveSettings(values, { isFirst = false } = {}) {
   state.settings = next
   applySettings(prev)
   // Redraw an open page, unless someone is typing in it.
-  if (settingsView.isOpen && document.activeElement?.tagName !== 'TEXTAREA') renderSettings()
+  if (settingsView.isOpen && !isTextField(document.activeElement)) renderSettings()
+}
+
+// A change made elsewhere (another player, the file) can make or clear a
+// problem; the server only words problems on request, so ask again.
+async function refreshProblems() {
+  try {
+    settingsView.problems = (await (await fetch('/api/settings')).json()).problems ?? {}
+    showProblems()
+  } catch {}
 }
 
 async function saveSettings(body) {
@@ -1172,8 +1298,12 @@ async function saveSettings(body) {
   }
   try {
     const r = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    const { values } = await r.json()
+    const { values, problems } = await r.json()
+    settingsView.problems = problems ?? {}
     receiveSettings(values)
+    // A setting another one depends on redraws the page, to grey that one in or out.
+    if (Object.keys(body).some(k => SETTINGS.some(s => s.enabledWhen?.key === k))) renderSettings()
+    showProblems()
     if (body.reset) renderSettings()
     const saved = q('#settings-saved')
     if (saved) {
@@ -1182,7 +1312,7 @@ async function saveSettings(body) {
       saveSettings.timer = setTimeout(() => saved.classList.remove('show'), 1200)
     }
   } catch {
-    toast('Could not save the settings')
+    toast(t('toast.settingsFailed'))
   }
 }
 
@@ -1197,37 +1327,50 @@ function toggleSettings(open = !settingsView.isOpen) {
   }
 }
 
+// Language names read the same in every language; other options come from the pack or the schema.
+const optionLabel = (s, o) =>
+  s.key === 'player.language' && o.value !== 'system' ? t(`language.${o.value}`) : tOr(`settings.${s.key}.option.${o.value}`, o.label)
+// The server reports a problem as { code, path }; this words it.
+const problemText = p => (p ? t(`settings.problem.${p.code}`, { path: p.path ?? '' }) : '')
+
 function settingRow(s) {
   const v = state.settings[s.key]
-  const label = esc(s.label)
-  const soon = s.live === false ? '<span class="set-soon" title="Saved now; takes effect once recording ships">With recording</span>' : ''
+  const label = esc(tOr(`settings.${s.key}.label`, s.label))
+  const help = s.help ? tOr(`settings.${s.key}.help`, s.help) : ''
+  const off = s.enabledWhen && state.settings[s.enabledWhen.key] !== s.enabledWhen.value ? ' disabled' : ''
+  const soon = s.live === false ? `<span class="set-soon" title="${esc(t('settings.soon.title'))}">${esc(t('settings.soon'))}</span>` : ''
   const control =
     s.type === 'boolean'
-      ? `<label class="switch"><input type="checkbox" data-key="${s.key}" ${v ? 'checked' : ''} aria-label="${label}" /><span></span></label>`
+      ? `<label class="switch"><input type="checkbox" data-key="${s.key}" ${v ? 'checked' : ''} aria-label="${label}"${off} /><span></span></label>`
       : s.type === 'choice'
-        ? `<select data-key="${s.key}" aria-label="${label}">${s.options.map(o => `<option value="${esc(o.value)}"${o.value === v ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`
-        : `<textarea data-key="${s.key}" aria-label="${label}" spellcheck="false" placeholder="staging.example.com">${esc(v)}</textarea>`
-  return `<div class="set-row${s.type === 'text' ? ' top' : ''}">
-    <div class="set-text"><div class="set-label">${label}${soon}</div>${s.help ? `<div class="set-help">${esc(s.help)}</div>` : ''}</div>
+        ? `<select data-key="${s.key}" aria-label="${label}"${off}>${s.options.map(o => `<option value="${esc(o.value)}"${o.value === v ? ' selected' : ''}>${esc(optionLabel(s, o))}</option>`).join('')}</select>`
+        : s.line
+          ? `<input type="text" data-key="${s.key}" aria-label="${label}" spellcheck="false" placeholder="${esc(s.placeholder ?? '')}" value="${esc(v)}"${off} />`
+          : `<textarea data-key="${s.key}" aria-label="${label}" spellcheck="false" placeholder="${esc(s.placeholder ?? '')}"${off}>${esc(v)}</textarea>`
+  const problem = off ? '' : problemText(settingsView.problems[s.key])
+  return `<div class="set-row${s.type === 'text' && !s.line ? ' top' : ''}${off ? ' is-off' : ''}" data-row="${s.key}">
+    <div class="set-text"><div class="set-label">${label}${soon}</div>${help ? `<div class="set-help">${esc(help)}</div>` : ''}<div class="set-problem"${problem ? '' : ' hidden'}>${esc(problem ?? '')}</div></div>
     ${control}
   </div>`
 }
 
 function renderSettings() {
   const cat = CATEGORIES.find(c => c.id === settingsView.category) ?? CATEGORIES[0]
-  els.settingsNav.innerHTML = CATEGORIES.map(c => `<button data-cat="${c.id}" class="${c.id === cat.id ? 'on' : ''}">${esc(c.label)}</button>`).join('')
-  const head = `<div class="settings-head"><h2>${esc(cat.label)}</h2>${cat.id === 'about' ? '' : '<span class="settings-scope">Applies to all sessions</span>'}<span class="settings-saved" id="settings-saved">Saved</span></div>`
+  const catLabel = c => esc(tOr(`settings.category.${c.id}`, c.label))
+  els.settingsNav.innerHTML = CATEGORIES.map(c => `<button data-cat="${c.id}" class="${c.id === cat.id ? 'on' : ''}">${catLabel(c)}</button>`).join('')
+  const head = `<div class="settings-head"><h2>${catLabel(cat)}</h2>${cat.id === 'about' ? '' : `<span class="settings-scope">${esc(t('settings.scope'))}</span>`}<span class="settings-saved" id="settings-saved">${esc(t('settings.saved'))}</span></div>`
   if (cat.id === 'about') {
+    const dt = key => `<dt>${esc(t(`settings.about.${key}`))}</dt>`
     els.settingsBody.innerHTML = `${head}<dl class="about">
-      <dt>Version</dt><dd>${esc(settingsView.meta.version || '—')}</dd>
-      <dt>Settings file</dt><dd class="mono">${esc(settingsView.meta.file || '—')}</dd>
-      <dt>Player server</dt><dd class="mono">${esc(location.host)}</dd>
-      <dt>Session</dt><dd class="mono">${esc(SESSION ?? 'Opened by hand')}</dd>
+      ${dt('version')}<dd>${esc(settingsView.meta.version || '—')}</dd>
+      ${dt('file')}<dd class="mono">${esc(settingsView.meta.file || '—')}</dd>
+      ${dt('server')}<dd class="mono">${esc(location.host)}</dd>
+      ${dt('session')}<dd class="mono">${esc(SESSION ?? t('settings.about.byHand'))}</dd>
     </dl>`
     return
   }
   els.settingsBody.innerHTML = `${head}${SETTINGS.filter(s => s.category === cat.id).map(settingRow).join('')}
-    <button class="ctl set-reset" id="settings-reset">Reset to defaults</button>`
+    <button class="ctl set-reset" id="settings-reset">${esc(t('settings.reset'))}</button>`
 }
 
 els.settingsNav.addEventListener('click', e => {
@@ -1236,14 +1379,23 @@ els.settingsNav.addEventListener('click', e => {
   settingsView.category = btn.dataset.cat
   renderSettings()
 })
+// Updates the problem lines in place, so a field being typed in keeps its cursor.
+function showProblems() {
+  for (const row of els.settingsBody.querySelectorAll('[data-row]')) {
+    const line = row.querySelector('.set-problem')
+    const message = row.classList.contains('is-off') ? '' : problemText(settingsView.problems[row.dataset.row])
+    line.textContent = message
+    line.hidden = !message
+  }
+}
 els.settingsBody.addEventListener('change', e => {
   const key = e.target.dataset?.key
-  if (!key || e.target.tagName === 'TEXTAREA') return
+  if (!key || isTextField(e.target)) return
   saveSettings({ [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 })
 let textTimer
 els.settingsBody.addEventListener('input', e => {
-  if (e.target.tagName !== 'TEXTAREA' || !e.target.dataset.key) return
+  if (!isTextField(e.target) || !e.target.dataset.key) return
   clearTimeout(textTimer)
   const { key } = e.target.dataset
   const { value } = e.target
@@ -1263,7 +1415,7 @@ function saveHash() {
     p.set('t', state.t.toFixed(2))
     if (state.tab !== 'timeline') p.set('tab', state.tab)
     if (state.sel[state.tab]) p.set('sel', state.sel[state.tab])
-    history.replaceState(null, '', `/${state.key ? encodeURIComponent(state.key) : ''}?${p}`)
+    history.replaceState(null, '', `/${state.key ? keyPath(state.key) : ''}?${p}`)
   }, 400)
 }
 const readHash = () => {
@@ -1278,17 +1430,23 @@ function renderChips() {
   const s = state.s
   const errs = s.errors.length + s.console.filter(c => levelOf(c) === 'error').length
   const bad = s.network.filter(isBadNet).length
+  const result = resultOf(s)
+  const note = s.source?.scenario?.note
   els.chips.innerHTML = [
-    `<span class="chip">${esc(s.env?.browser?.name ?? 'browser')} ${esc((s.env?.browser?.version ?? '').split('.')[0])}</span>`,
+    result
+      ? `<span class="chip result ${result === 'pass' ? 'ok' : result === 'fail' ? 'bad' : 'warn'}" title="${esc(t('chip.result.title'))}">${RESULT_MARK[result] ?? '?'} ${esc(t(`result.${result}`))}</span>`
+      : '',
+    note ? `<span class="chip note" title="${esc(note)}">${esc(note)}</span>` : '',
+    `<span class="chip">${esc(s.env?.browser?.name ?? t('chip.browser'))} ${esc((s.env?.browser?.version ?? '').split('.')[0])}</span>`,
     s.env?.viewport ? `<span class="chip">${s.env.viewport.width}×${s.env.viewport.height}</span>` : '',
     `<span class="chip">${fmtT(s.duration)}</span>`,
-    errs ? `<span class="chip bad">✕ ${errs} error${errs > 1 ? 's' : ''}</span>` : `<span class="chip ok">no errors</span>`,
-    bad ? `<span class="chip bad">${bad} failed request${bad > 1 ? 's' : ''}</span>` : '',
+    errs ? `<span class="chip bad">${esc(tn('chip.errors', errs))}</span>` : `<span class="chip ok">${esc(t('chip.noErrors'))}</span>`,
+    bad ? `<span class="chip bad">${esc(tn('chip.failed', bad))}</span>` : '',
   ].join('')
 }
-async function loadRecording(key, { t, tab, sel } = {}) {
-  const res = await fetch(`/rec/${encodeURIComponent(key)}/session.json`)
-  if (!res.ok) return toast('Could not load that recording')
+async function loadRecording(key, { t: at, tab, sel } = {}) {
+  const res = await fetch(`/rec/${keyPath(key)}/recording.json`)
+  if (!res.ok) return toast(t('toast.loadFailed'))
   state.key = key
   state.s = await res.json()
   state.timeline = normalize(state.s)
@@ -1297,7 +1455,8 @@ async function loadRecording(key, { t, tab, sel } = {}) {
   state.snapshotPin = null
   els.recSelect.value = key
   els.videoEmpty.hidden = true
-  els.video.src = `/rec/${encodeURIComponent(key)}/${state.s.video?.file ?? 'video.webm'}`
+  els.video.src = `/rec/${keyPath(key)}/${state.s.video?.file ?? 'video.mp4'}`
+  showConvertButton()
   document.title = `${state.s.title} · dashcam`
   renderChips()
   renderScrubber()
@@ -1306,21 +1465,38 @@ async function loadRecording(key, { t, tab, sel } = {}) {
   renderTabs()
   renderTab()
   await new Promise(r => (els.video.readyState >= 1 ? r() : els.video.addEventListener('loadedmetadata', r, { once: true })))
-  seek(t ?? 0)
+  seek(at ?? 0)
 }
 async function init() {
   await loadSettings()
   const { recordings } = await (await fetch('/api/recordings')).json()
   state.recordings = recordings
-  els.recSelect.innerHTML = recordings
-    .map(r => `<option value="${esc(r.key)}">${esc(r.title)} · ${new Date(r.startedAt).toLocaleTimeString()}${r.errors ? ` · ✕${r.errors}` : ''}</option>`)
+  // Grouped by session, like the folders on disk: "01-2 · Wrong password · ✓ · 0:06".
+  const groups = new Map()
+  for (const r of recordings) {
+    if (!groups.has(r.session.key)) groups.set(r.session.key, { session: r.session, items: [] })
+    groups.get(r.session.key).items.push(r)
+  }
+  const option = r => {
+    const { request, scenario } = r.source ?? {}
+    const number = request?.index && scenario?.index ? `${String(request.index).padStart(2, '0')}-${scenario.index}` : r.folder.split('_')[0]
+    const mark = RESULT_MARK[scenario?.result] ?? '?'
+    return `<option value="${esc(r.key)}">${esc([number, r.title, mark, fmtClock(r.duration)].join(' · '))}</option>`
+  }
+  els.recSelect.innerHTML = [...groups.values()]
+    .map(({ session, items }) => {
+      const day = session.startedAt ? new Date(session.startedAt).toLocaleDateString() : ''
+      return `<optgroup label="${esc([session.title, day].filter(Boolean).join(' · '))}">${items.map(option).join('')}</optgroup>`
+    })
     .join('')
   if (!recordings.length) {
-    els.panel.innerHTML = `<div class="empty">No recordings yet.</div>`
+    els.panel.innerHTML = `<div class="empty">${esc(t('rec.none'))}</div>`
     return
   }
   const h = readHash()
-  const key = recordings.some(r => r.key === h.get('rec')) ? h.get('rec') : recordings[0].key
+  // Without a link, the newest recording.
+  const newest = recordings.reduce((a, b) => (b.startedAt > a.startedAt ? b : a))
+  const key = recordings.some(r => r.key === h.get('rec')) ? h.get('rec') : newest.key
   await loadRecording(key, { t: h.has('t') ? Number(h.get('t')) : undefined, tab: h.get('tab') ?? undefined, sel: h.get('sel') ?? undefined })
   connectPane()
 }

@@ -14,37 +14,41 @@
   <body>
     <header class="bar">
       <div class="brand"><img class="brand-icon" src="/player/icon.svg" alt="" width="20" height="20" />dashcam</div>
-      <select id="rec-select" aria-label="Recording"></select>
+      <select id="rec-select" aria-label="Recording" data-i18n-aria="rec.aria"></select>
+      <button id="reveal-btn" class="icon-btn" title="Show in folder" aria-label="Show in folder">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      </button>
+      <button id="convert-btn" class="ctl convert-btn" hidden data-i18n="header.convert" data-i18n-title="header.convert.title">Convert to MP4</button>
       <div id="chips" class="chips"></div>
       <div class="spacer"></div>
-      <button id="help-btn" class="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-      <button id="settings-btn" class="icon-btn" title="Settings (S)" aria-label="Settings" aria-pressed="false">
+      <button id="help-btn" class="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-i18n-title="header.help.title" data-i18n-aria="header.help.aria">?</button>
+      <button id="settings-btn" class="icon-btn" title="Settings (S)" aria-label="Settings" aria-pressed="false" data-i18n-title="header.settings.title" data-i18n-aria="header.settings.aria">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </header>
 
     <main class="layout">
-      <section class="stage" aria-label="Recording">
+      <section class="stage" aria-label="Recording" data-i18n-aria="stage.aria">
         <div class="video-wrap">
           <video id="video" playsinline preload="auto" muted></video>
-          <div id="video-empty" class="video-empty" hidden>No video in this recording</div>
+          <div id="video-empty" class="video-empty" hidden data-i18n="video.empty">No video in this recording</div>
         </div>
-        <div id="scrubber" class="scrubber" role="slider" aria-label="Seek" tabindex="0">
+        <div id="scrubber" class="scrubber" role="slider" aria-label="Seek" tabindex="0" data-i18n-aria="scrubber.aria">
           <div class="lanes" id="lanes"></div>
           <div class="ticks" id="ticks"></div>
           <div class="playhead" id="playhead"><span></span></div>
           <div class="hover-tip" id="hover-tip" hidden></div>
         </div>
         <div class="controls">
-          <button id="play" class="ctl primary" title="Play / pause (Space)" aria-label="Play">▶</button>
-          <button id="back" class="ctl" title="Back 0.5s (←)">−0.5s</button>
-          <button id="fwd" class="ctl" title="Forward 0.5s (→)">+0.5s</button>
-          <button id="prev-ev" class="ctl" title="Previous event (K)">⟨ event</button>
-          <button id="next-ev" class="ctl" title="Next event (J)">event ⟩</button>
-          <button id="next-err" class="ctl danger" title="Next error (E)">next error</button>
+          <button id="play" class="ctl primary" title="Play / pause (Space)" aria-label="Play" data-i18n-title="ctl.play.title">▶</button>
+          <button id="back" class="ctl" title="Back 0.5s (←)" data-i18n-title="ctl.back.title">−0.5s</button>
+          <button id="fwd" class="ctl" title="Forward 0.5s (→)" data-i18n-title="ctl.fwd.title">+0.5s</button>
+          <button id="prev-ev" class="ctl" title="Previous event (K)" data-i18n="ctl.prevEvent" data-i18n-title="ctl.prevEvent.title">⟨ event</button>
+          <button id="next-ev" class="ctl" title="Next event (J)" data-i18n="ctl.nextEvent" data-i18n-title="ctl.nextEvent.title">event ⟩</button>
+          <button id="next-err" class="ctl danger" title="Next error (E)" data-i18n="ctl.nextError" data-i18n-title="ctl.nextError.title">next error</button>
           <span id="clock" class="clock">0.00s</span>
           <div class="spacer"></div>
-          <label class="ctl-label">Speed
+          <label class="ctl-label"><span data-i18n="ctl.speed">Speed</span>
             <select id="speed">
               <option value="0.25">0.25×</option>
               <option value="0.5">0.5×</option>
@@ -53,12 +57,12 @@
               <option value="2">2×</option>
             </select>
           </label>
-          <label class="ctl-check" title="Scroll the lists to follow the playhead (F)"><input type="checkbox" id="follow" checked /> Follow</label>
+          <label class="ctl-check" title="Scroll the lists to follow the playhead (F)" data-i18n-title="ctl.follow.title"><input type="checkbox" id="follow" checked /> <span data-i18n="ctl.follow">Follow</span></label>
         </div>
         <div id="now" class="now" aria-live="polite"></div>
       </section>
 
-      <section class="devtools" aria-label="Developer tools">
+      <section class="devtools" aria-label="Developer tools" data-i18n-aria="devtools.aria">
         <nav class="tabs" id="tabs" role="tablist"></nav>
         <div class="toolbar" id="toolbar"></div>
         <div class="split">
@@ -68,27 +72,27 @@
       </section>
     </main>
 
-    <section id="settings" class="settings" aria-label="Settings" hidden>
-      <nav id="settings-nav" class="settings-nav" aria-label="Settings categories"></nav>
+    <section id="settings" class="settings" aria-label="Settings" hidden data-i18n-aria="settings.aria">
+      <nav id="settings-nav" class="settings-nav" aria-label="Settings categories" data-i18n-aria="settings.nav.aria"></nav>
       <div id="settings-body" class="settings-body"></div>
     </section>
 
     <div id="help" class="help" hidden>
       <div class="help-card">
-        <h2>Keyboard shortcuts</h2>
+        <h2 data-i18n="help.title">Keyboard shortcuts</h2>
         <dl>
-          <dt>Space</dt><dd>Play / pause</dd>
-          <dt>← →</dt><dd>Back / forward 0.5s (Shift: 2s)</dd>
-          <dt>, .</dt><dd>Step one frame</dd>
-          <dt>J K</dt><dd>Next / previous event in this tab</dd>
-          <dt>E</dt><dd>Jump to the next error</dd>
-          <dt>1 – 8</dt><dd>Switch tabs</dd>
-          <dt>/</dt><dd>Search this tab</dd>
-          <dt>F</dt><dd>Follow the playhead</dd>
-          <dt>S</dt><dd>Settings</dd>
-          <dt>Esc</dt><dd>Close details or settings</dd>
+          <dt>Space</dt><dd data-i18n="help.playPause">Play / pause</dd>
+          <dt>← →</dt><dd data-i18n="help.seek">Back / forward 0.5s (Shift: 2s)</dd>
+          <dt>, .</dt><dd data-i18n="help.frame">Step one frame</dd>
+          <dt>J K</dt><dd data-i18n="help.events">Next / previous event in this tab</dd>
+          <dt>E</dt><dd data-i18n="help.nextError">Jump to the next error</dd>
+          <dt>1 – 8</dt><dd data-i18n="help.tabs">Switch tabs</dd>
+          <dt>/</dt><dd data-i18n="help.search">Search this tab</dd>
+          <dt>F</dt><dd data-i18n="help.follow">Follow the playhead</dd>
+          <dt>S</dt><dd data-i18n="help.settings">Settings</dd>
+          <dt>Esc</dt><dd data-i18n="help.close">Close details or settings</dd>
         </dl>
-        <button class="ctl" id="help-close">Close</button>
+        <button class="ctl" id="help-close" data-i18n="help.closeButton">Close</button>
       </div>
     </div>
     <div id="toast" class="toast" role="status"></div>

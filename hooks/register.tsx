@@ -1,5 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
+import { message, toLang } from './messages'
+import type { Lang, MessageKey } from './messages'
 
 // dashcam: a band above the prompt whose Player button opens the web player
 // (server/server.mjs + player/) in an app window; the player is where
@@ -11,7 +13,7 @@ const BASE = `http://127.0.0.1:${PORT}`
 // What the person sees in the address bar.
 const PUBLIC = `http://dashcam.localhost:${PORT}`
 // Must match REV in server/server.mjs; a server left running with another rev is replaced.
-const SERVER_REV = 4
+const SERVER_REV = 9
 const NODE_CANDIDATES = ['node', '/usr/local/bin/node', '/opt/homebrew/bin/node']
 // Panes earlier versions opened; closed on load so none is left behind.
 const RETIRED_PANES = ['dashcam', 'dashcam-mini']
@@ -20,27 +22,74 @@ type Recording = { key: string; startedAt: number }
 
 // Turned off for this session only: no band (and, once it exists, no recording). Kept across a resume.
 const isOffAtom = atom({ plugin: 'dashcam', key: 'isOff' } as const, false)
-const OFF_HINT = 'dashcam is off for this session. Run /dashcam to turn it back on.'
+// Paused for this session: the band stays, recording holds until Resume. Kept across a resume.
+const isPausedAtom = atom({ plugin: 'dashcam', key: 'isPaused' } as const, false)
 
 // Module-level state; a reload starts it over.
 let roots: string[] = []
 let isServerStarting = false
 
-// Newest first, keyed like server/server.mjs: the folder name, or
-// "<name>-<root number>" when an earlier root already has that name.
+// ---------- language ----------
+// The UI language comes from the shared settings (`player.language`), the same
+// file the player edits. "system" follows the shell's locale here.
+const LANGUAGE_TTL_MS = 3000
+let shell: { home: string; locale: string } | null = null
+let language: { value: Lang; readAt: number } | null = null
+
+async function shellEnv($: EngineInterface) {
+  if (shell) return shell
+  try {
+    const r = await $.process.run(['sh', '-c', 'printf "%s\n%s" "$HOME" "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeoutMs: 2000 })
+    const [home = '', locale = ''] = r.stdout.split('\n')
+    shell = { home, locale }
+  } catch {
+    // No POSIX shell (Windows): the settings file can't be found, so English.
+    shell = { home: '', locale: '' }
+  }
+  return shell
+}
+
+// Read again at most every few seconds, or at once with `fresh`.
+async function lang($: EngineInterface, fresh = false): Promise<Lang> {
+  const now = await $.clock.now()
+  if (!fresh && language && now - language.readAt < LANGUAGE_TTL_MS) return language.value
+  const { home, locale } = await shellEnv($)
+  let setting = 'system'
+  try {
+    const values = JSON.parse(await $.fs.read(`${home}/.dashcam/settings.json`)) as Record<string, unknown>
+    if (typeof values['player.language'] === 'string') setting = values['player.language']
+  } catch {}
+  language = { value: setting === 'system' ? toLang(locale) : toLang(setting), readAt: now }
+  return language.value
+}
+
+const msg = async ($: EngineInterface, key: MessageKey, vars?: Record<string, string | number>) => message(await lang($), key, vars)
+
+// The newest recording of each session, newest first. Keyed like
+// server/server.mjs: "<session folder>/<recording folder>", where a session
+// folder name an earlier root already has gets "-<root number>". Within a
+// session the last folder (highest request and scenario number) is the
+// newest, so only its recording.json is read.
 async function loadRecordings($: EngineInterface): Promise<Recording[]> {
   const found: Recording[] = []
   const seen = new Set<string>()
+  const folders = async (dir: string) =>
+    (await $.fs.list(dir))
+      .filter(x => x.kind === 'dir' && !x.name.startsWith('.'))
+      .map(x => x.name)
+      .sort()
   for (const [i, root] of roots.entries()) {
     if (!(await $.fs.exists(root))) continue
-    const names = (await $.fs.list(root)).map(x => x.name).filter(n => !n.startsWith('.'))
-    for (const name of names) {
+    const sessions = await folders(root)
+    for (const name of sessions) {
       try {
-        const session = JSON.parse(await $.fs.read(`${root}/${name}/session.json`)) as { startedAt?: number }
-        found.push({ key: seen.has(name) ? `${name}-${i + 1}` : name, startedAt: session.startedAt ?? 0 })
+        const last = (await folders(`${root}/${name}`)).at(-1)
+        if (!last) continue
+        const recording = JSON.parse(await $.fs.read(`${root}/${name}/${last}/recording.json`)) as { startedAt?: number }
+        found.push({ key: `${seen.has(name) ? `${name}-${i + 1}` : name}/${last}`, startedAt: recording.startedAt ?? 0 })
       } catch {}
     }
-    for (const name of names) seen.add(name)
+    for (const name of sessions) seen.add(name)
   }
   return found.sort((a, b) => b.startedAt - a.startedAt)
 }
@@ -162,25 +211,26 @@ async function playersOf($: EngineInterface, session: string): Promise<number> {
 // leave it and say so.
 async function openPlayer($: EngineInterface) {
   if (!(await startServer($))) {
-    $.ui.toast('Could not start the player server (is Node installed?)')
+    $.ui.toast(await msg($, 'toast.noServer'))
     return
   }
   const session = await $.session.id()
   if ((await playersOf($, session)) > 0) {
     // Raising that window would need OS automation permissions, so say where it is instead.
-    $.ui.toast('The player for this session is already open.')
+    $.ui.toast(await msg($, 'toast.playerOpen'))
     return
   }
   const [newest] = await loadRecordings($)
-  const url = `${PUBLIC}/${newest ? encodeURIComponent(newest.key) : ''}?session=${encodeURIComponent(session)}`
-  if (!(await openInBrowser($, url))) $.ui.toast(`Open ${url} in your browser`)
+  const url = `${PUBLIC}/${newest ? newest.key.split('/').map(encodeURIComponent).join('/') : ''}?session=${encodeURIComponent(session)}`
+  if (!(await openInBrowser($, url))) $.ui.toast(await msg($, 'toast.openByHand', { url }))
 }
 
 // ---------- hooks ----------
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     roots = [`${e.cwd}/.dashcam/recordings`, `${$.plugin.root}/samples`]
-    await $.command.register({ name: 'dashcam', description: 'Show the dashcam band in this session; /dashcam off hides it' })
+    await lang($, true)
+    await $.command.register({ name: 'dashcam', description: await msg($, 'command.description') })
     $.ui.status(undefined)
     for (const id of RETIRED_PANES) {
       try {
@@ -194,38 +244,60 @@ export const register: Register = on => {
     const arg = e.args.trim().toLowerCase()
     if (arg === 'off') {
       await update($, isOffAtom, () => true)
-      return { text: OFF_HINT }
+      return { text: await msg($, 'command.off') }
     }
     if (arg === '' || arg === 'on') {
       await update($, isOffAtom, () => false)
-      return { text: 'dashcam is on for this session.' }
+      return { text: await msg($, 'command.on') }
     }
-    return { text: `Unknown option "${arg}". Use /dashcam or /dashcam off.` }
+    if (arg === 'pause') {
+      await update($, isPausedAtom, () => true)
+      return { text: await msg($, 'command.paused') }
+    }
+    if (arg === 'resume') {
+      await update($, isPausedAtom, () => false)
+      return { text: await msg($, 'command.resumed') }
+    }
+    return { text: await msg($, 'command.unknown', { arg }) }
   })
 
-  // TEMP demo: the band above the prompt. The numbers are placeholders until the recorder reports real ones.
+  // The dashcam band above the prompt.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || (await read($, isOffAtom))) return next(e)
+    const isPaused = await read($, isPausedAtom)
+    const l = await lang($)
+    const m = (key: MessageKey, vars?: Record<string, string | number>) => message(l, key, vars)
+    // TEMP: placeholder numbers until the recorder reports real ones.
+    const stats = m('band.stats', { time: '0:42', clicks: 5, requests: 12 })
     const { Box, Text, Button } = $.ui.resolve(e)
     return (
       <Box flexDirection="row" gap={1} flexWrap="wrap">
-        <Text>
-          <Text color="red" bold>● dashcam REC </Text>
-          <Text dimColor>0:42 · 5 clicks · 12 requests · </Text>
-          <Text color="red">1 error</Text>
-        </Text>
-        <Button key="player" hotkey="o" onPress={() => openPlayer($)}>
-          Player
+        {isPaused ? (
+          <Text>
+            <Text color="yellow" bold>{m('band.paused')}</Text>
+            <Text dimColor>{stats}</Text>
+          </Text>
+        ) : (
+          <Text>
+            <Text color="red" bold>{m('band.rec')}</Text>
+            <Text dimColor>{`${stats} · `}</Text>
+            <Text color="red">{m('band.errors', { n: 1 })}</Text>
+          </Text>
+        )}
+        <Button key="pause" onPress={() => update($, isPausedAtom, v => !v)}>
+          {m(isPaused ? 'button.resume' : 'button.pause')}
+        </Button>
+        <Button key="player" onPress={() => openPlayer($)}>
+          {m('button.player')}
         </Button>
         <Button
           key="off"
-          hotkey="x"
           onPress={async () => {
             await update($, isOffAtom, () => true)
-            $.ui.toast(OFF_HINT)
+            $.ui.toast(m('command.off'))
           }}
         >
-          Off
+          {m('button.off')}
         </Button>
       </Box>
     )

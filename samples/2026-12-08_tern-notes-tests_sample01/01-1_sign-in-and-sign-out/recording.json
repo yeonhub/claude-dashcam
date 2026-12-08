@@ -1,0 +1,1285 @@
+{
+  "version": 2,
+  "id": "01-1_sign-in-and-sign-out",
+  "title": "Sign in and sign out",
+  "startedAt": 1796709277347,
+  "duration": 3.578,
+  "status": "ended",
+  "source": {
+    "claudeSession": "sample01-7e1d-4c2a-9b55-0d3f6a1c8e42",
+    "request": {
+      "index": 1,
+      "text": "With dashcam: sign in with the test account and sign out, then try signing in with a wrong password"
+    },
+    "scenario": {
+      "index": 1,
+      "title": "Sign in and sign out",
+      "result": "pass",
+      "note": null,
+      "freshState": false
+    }
+  },
+  "env": {
+    "viewport": {
+      "width": 1024,
+      "height": 640
+    },
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "browser": {
+      "name": "chrome",
+      "version": "158.0.8127.108"
+    },
+    "platform": "darwin",
+    "headless": true
+  },
+  "video": {
+    "file": "video.mp4",
+    "mimeType": "video/mp4;codecs=avc1",
+    "offset": 0,
+    "frames": 87,
+    "lagMs": {
+      "median": -9,
+      "max": 40
+    }
+  },
+  "actions": [
+    {
+      "id": "a2",
+      "kind": "goto",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "t": 0.003,
+      "end": 0.027,
+      "ok": true,
+      "error": null,
+      "pageUrl": "about:blank"
+    },
+    {
+      "id": "a10",
+      "kind": "fill",
+      "selector": "#email",
+      "value": "yeon@example.com",
+      "t": 0.332,
+      "end": 0.946,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "id": "a12",
+      "kind": "fill",
+      "selector": "#password",
+      "value": "••••••••",
+      "t": 0.947,
+      "end": 1.274,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "id": "a14",
+      "kind": "click",
+      "selector": "button[type=submit]",
+      "label": "Log in",
+      "t": 1.275,
+      "end": 1.316,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "id": "a17",
+      "kind": "waitForURL",
+      "url": "http://127.0.0.1:5175/notes/posts/42",
+      "t": 1.317,
+      "end": 1.44,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "id": "a25",
+      "kind": "click",
+      "selector": "#logout",
+      "label": "Log out",
+      "t": 2.22,
+      "end": 2.38,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/posts/42"
+    },
+    {
+      "id": "a28",
+      "kind": "waitForURL",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "t": 2.381,
+      "end": 2.422,
+      "ok": true,
+      "error": null,
+      "pageUrl": "http://127.0.0.1:5175/notes/posts/42"
+    }
+  ],
+  "console": [
+    {
+      "id": "c18",
+      "t": 1.439,
+      "level": "info",
+      "text": "[auth] logged in as Yeon",
+      "location": {
+        "url": "http://127.0.0.1:5175/notes/app.js",
+        "lineNumber": 60,
+        "columnNumber": 12
+      },
+      "args": [
+        "[auth] logged in as",
+        "Yeon"
+      ]
+    },
+    {
+      "id": "c24",
+      "t": 1.501,
+      "level": "debug",
+      "text": "[posts] loaded post 42 with 2 comments",
+      "location": {
+        "url": "http://127.0.0.1:5175/notes/app.js",
+        "lineNumber": 73,
+        "columnNumber": 10
+      },
+      "args": [
+        "[posts] loaded post",
+        42,
+        "with",
+        2,
+        "comments"
+      ]
+    },
+    {
+      "id": "c29",
+      "t": 2.42,
+      "level": "info",
+      "text": "[auth] logged out",
+      "location": {
+        "url": "http://127.0.0.1:5175/notes/app.js",
+        "lineNumber": 21,
+        "columnNumber": 10
+      },
+      "args": [
+        "[auth] logged out"
+      ]
+    }
+  ],
+  "errors": [],
+  "network": [
+    {
+      "id": "n3",
+      "t": 0.006,
+      "end": 0.015,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "resourceType": "document",
+      "isNavigation": true,
+      "requestHeaders": {
+        "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "sec-fetch-dest": "document",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-site": "none",
+        "sec-fetch-user": "?1",
+        "upgrade-insecure-requests": "1",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "text/html",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:37 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "text/html; charset=utf-8"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709277352.7449,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.093,
+        "responseStart": 2.474,
+        "responseEnd": 2.897
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 716,
+        "responseBodySize": 713,
+        "responseHeadersSize": 171
+      },
+      "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\" />\n    <link rel=\"icon\" href=\"/notes/logo.svg\" />\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\" />\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden>Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\"></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  </body>\n</html>\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 0.01
+    },
+    {
+      "id": "n5",
+      "t": 0.014,
+      "end": 0.017,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/styles.css",
+      "resourceType": "stylesheet",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "text/css,*/*;q=0.1",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "style",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "text/css",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:37 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "text/css"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709277359.938,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.26,
+        "responseStart": 1.334,
+        "responseEnd": 3.538
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 591,
+        "responseBodySize": 1561,
+        "responseHeadersSize": 155
+      },
+      "body": "* { box-sizing: border-box; }\nbody { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f6f5f2; color: #1f1e1c; }\n.top { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e6e3dc; }\n.who { margin-left: auto; color: #6b675f; font-size: 13px; }\nmain { max-width: 560px; margin: 32px auto; padding: 0 16px; }\n.card { background: #fff; border: 1px solid #e6e3dc; border-radius: 12px; padding: 24px; }\nh1 { font-size: 22px; margin: 0 0 8px; }\nlabel { display: block; font-size: 13px; color: #6b675f; margin: 14px 0 6px; }\ninput, textarea { width: 100%; padding: 10px 12px; border: 1px solid #d8d4cb; border-radius: 8px; font: inherit; background: #fff; }\ntextarea { min-height: 80px; resize: vertical; }\nbutton { margin-top: 16px; padding: 10px 18px; border: 0; border-radius: 8px; background: #d97757; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }\nbutton:disabled { opacity: .6; }\n.comments { list-style: none; padding: 0; margin: 20px 0 0; }\n.comments li { padding: 10px 0; border-top: 1px solid #efece6; }\n.comments b { margin-right: 6px; }\n.toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fdecea; color: #a1281b; font-size: 13px; }\n.link { margin: 0; padding: 0; border: 0; background: none; color: #8a4b33; font: inherit; font-size: 13px; font-weight: 400; text-decoration: none; cursor: pointer; }\n.link:hover { text-decoration: underline; }\n.who + .link, .who ~ .link { margin-left: 4px; }\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 0.016
+    },
+    {
+      "id": "n6",
+      "t": 0.014,
+      "end": 0.024,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/logo.svg",
+      "resourceType": "image",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "image/svg+xml",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:37 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "image/svg+xml"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709277360.045,
+        "domainLookupStart": 0.216,
+        "domainLookupEnd": 0.217,
+        "connectStart": 0.217,
+        "secureConnectionStart": -1,
+        "connectEnd": 0.317,
+        "requestStart": 0.327,
+        "responseStart": 1.452,
+        "responseEnd": 3.704
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 645,
+        "responseBodySize": 197,
+        "responseHeadersSize": 160
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#d97757\"/><path d=\"M5 13c3-1 5-4 7-4s4 2 7 1c-2 3-5 5-7 5s-4-1-7-2z\" fill=\"#fff\"/></svg>\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 0.023
+    },
+    {
+      "id": "n7",
+      "t": 0.015,
+      "end": 0.024,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/app.js",
+      "resourceType": "script",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "origin": "http://127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "script",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "text/javascript",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:37 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "text/javascript"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709277360.2441,
+        "domainLookupStart": 0,
+        "domainLookupEnd": 0,
+        "connectStart": 0,
+        "secureConnectionStart": -1,
+        "connectEnd": 0.067,
+        "requestStart": 0.085,
+        "responseStart": 1.697,
+        "responseEnd": 4.081
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 601,
+        "responseBodySize": 4313,
+        "responseHeadersSize": 162
+      },
+      "body": "// Tern Notes: a small single-page app under /notes with a planted client bug.\nconst app = document.querySelector('#app')\nconst who = document.querySelector('#who')\nconst logout = document.querySelector('#logout')\n\nconst track = event => navigator.sendBeacon?.('/notes/api/analytics', JSON.stringify({ event, at: Date.now() }))\n\nfunction go(path) {\n  history.pushState({}, '', path)\n  route()\n}\n\nfunction route() {\n  if (location.pathname.startsWith('/notes/posts/')) return renderPost()\n  return renderLogin()\n}\n\nlogout.addEventListener('click', async () => {\n  await fetch('/notes/api/logout', { method: 'POST' })\n  localStorage.removeItem('tern.user')\n  sessionStorage.removeItem('tern.lastLogin')\n  console.info('[auth] logged out')\n  track('logout')\n  go('/notes/login')\n})\n\nfunction renderLogin() {\n  document.title = 'Log in · Tern Notes'\n  who.textContent = ''\n  logout.hidden = true\n  app.innerHTML = `\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\" />\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\" />\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden></p>\n    </form>`\n  document.querySelector('#login').addEventListener('submit', async e => {\n    e.preventDefault()\n    const email = document.querySelector('#email').value\n    const password = document.querySelector('#password').value\n    const res = await fetch('/notes/api/login', {\n      method: 'POST',\n      headers: { 'content-type': 'application/json' },\n      body: JSON.stringify({ email, password }),\n    })\n    if (!res.ok) {\n      const error = document.querySelector('#login-error')\n      error.textContent = res.status === 401 ? 'Wrong email or password' : 'Enter your email and password'\n      error.hidden = false\n      console.warn('[auth] login failed:', res.status)\n      track('login_failed')\n      return\n    }\n    const { user } = await res.json()\n    localStorage.setItem('tern.user', JSON.stringify(user))\n    sessionStorage.setItem('tern.lastLogin', new Date().toISOString())\n    console.info('[auth] logged in as', user.name)\n    track('login')\n    go('/notes/posts/42')\n  })\n}\n\nasync function renderPost() {\n  const user = JSON.parse(localStorage.getItem('tern.user') ?? 'null')\n  who.textContent = user ? `Signed in as ${user.name}` : ''\n  logout.hidden = false\n  app.innerHTML = `<div class=\"card\"><p>Loading…</p></div>`\n  const { post } = await (await fetch('/notes/api/posts/42')).json()\n  document.title = `${post.title} · Tern Notes`\n  console.debug('[posts] loaded post', post.id, 'with', post.comments.length, 'comments')\n  app.innerHTML = `\n    <article class=\"card\">\n      <h1>${post.title}</h1>\n      <p>${post.body}</p>\n      <ul class=\"comments\" id=\"comments\">\n        ${post.comments.map(c => `<li><b>${c.user.name}</b>${c.text}</li>`).join('')}\n      </ul>\n      <form id=\"comment-form\">\n        <label for=\"comment\">Add a comment</label>\n        <textarea id=\"comment\" name=\"comment\"></textarea>\n        <button type=\"submit\">Add comment</button>\n      </form>\n    </article>`\n  document.querySelector('#comment-form').addEventListener('submit', e => {\n    e.preventDefault()\n    const text = document.querySelector('#comment').value\n    console.warn('[comments] draft not saved locally before posting')\n    track('comment_submit')\n    fetch('/notes/api/posts/42/comments', {\n      method: 'POST',\n      headers: { 'content-type': 'application/json' },\n      body: JSON.stringify({ text }),\n    })\n      .then(res => {\n        if (!res.ok) console.error('[comments] failed to post comment:', res.status, res.statusText)\n        return res.json()\n      })\n      .then(data => {\n        // The planted client bug: an error body has no `comment`, and this\n        // renders it anyway (in a timer, so it surfaces as an uncaught error).\n        setTimeout(() => appendComment(data))\n      })\n  })\n}\n\nfunction appendComment(data) {\n  const li = document.createElement('li')\n  li.innerHTML = `<b>${data.comment.user.name}</b>${data.comment.text}`\n  document.querySelector('#comments').append(li)\n}\n\naddEventListener('popstate', route)\nroute()\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 0.024
+    },
+    {
+      "id": "n8",
+      "t": 0.028,
+      "end": 0.032,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/logo.svg",
+      "resourceType": "other",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "image/svg+xml",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:37 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "image/svg+xml"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709277374.749,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.086,
+        "responseStart": 0.762,
+        "responseEnd": 1.019
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 645,
+        "responseBodySize": 197,
+        "responseHeadersSize": 160
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#d97757\"/><path d=\"M5 13c3-1 5-4 7-4s4 2 7 1c-2 3-5 5-7 5s-4-1-7-2z\" fill=\"#fff\"/></svg>\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 0.031
+    },
+    {
+      "id": "n15",
+      "t": 1.315,
+      "end": 1.438,
+      "method": "POST",
+      "url": "http://127.0.0.1:5175/notes/api/login",
+      "resourceType": "fetch",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "content-length": "50",
+        "host": "127.0.0.1:5175",
+        "origin": "http://127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "content-type": "application/json",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": "{\"email\":\"yeon@example.com\",\"password\":\"••••••••\"}",
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "application/json",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:38 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "cache-control": "no-store",
+        "content-type": "application/json",
+        "set-cookie": "••••••••"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709278661.5488,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.116,
+        "responseStart": 122.02,
+        "responseEnd": 122.376
+      },
+      "sizes": {
+        "requestBodySize": 50,
+        "requestHeadersSize": 656,
+        "responseBodySize": 69,
+        "responseHeadersSize": 256
+      },
+      "body": "{\"user\":{\"id\":7,\"name\":\"Yeon\",\"email\":\"yeon@example.com\"}}",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 1.437
+    },
+    {
+      "id": "n19",
+      "t": 1.44,
+      "end": 1.441,
+      "method": "POST",
+      "url": "http://127.0.0.1:5175/notes/api/analytics",
+      "resourceType": "ping",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "content-length": "36",
+        "content-type": "text/plain;charset=UTF-8",
+        "cookie": "••••••••",
+        "host": "127.0.0.1:5175",
+        "origin": "http://127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": "{\"event\":\"login\",\"at\":1796709278784}",
+      "status": 204,
+      "statusText": "No Content",
+      "mimeType": "",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:38 GMT",
+        "keep-alive": "timeout=5"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709278784.6538,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.082,
+        "responseStart": 0.495,
+        "responseEnd": 0.794
+      },
+      "sizes": {
+        "requestBodySize": 36,
+        "requestHeadersSize": 698,
+        "responseBodySize": 0,
+        "responseHeadersSize": 111
+      },
+      "body": null,
+      "bodyTruncated": false,
+      "bodyEncoding": "binary",
+      "failure": null,
+      "responseAt": 1.441,
+      "bodySize": 0
+    },
+    {
+      "id": "n21",
+      "t": 1.441,
+      "end": 1.501,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/api/posts/42",
+      "resourceType": "fetch",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "cookie": "••••••••",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/posts/42",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "application/json",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:38 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "cache-control": "no-store",
+        "content-type": "application/json"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709278784.998,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.066,
+        "responseStart": 61.274,
+        "responseEnd": 61.532
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 605,
+        "responseBodySize": 303,
+        "responseHeadersSize": 188
+      },
+      "body": "{\"post\":{\"id\":42,\"title\":\"Shipping a mod in a weekend\",\"body\":\"Mods draw beside the conversation. This post collects notes from building one.\",\"comments\":[{\"id\":1,\"user\":{\"name\":\"Mina\"},\"text\":\"Great write-up!\"},{\"id\":2,\"user\":{\"name\":\"Jun\"},\"text\":\"Does it work in the desktop app too?\"}]}}",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 1.5
+    },
+    {
+      "id": "n22",
+      "t": 1.442,
+      "end": 1.444,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/logo.svg",
+      "resourceType": "other",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "cookie": "••••••••",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/posts/42",
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "image/svg+xml",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:38 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "image/svg+xml"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709278786.6567,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.058,
+        "responseStart": 0.906,
+        "responseEnd": 1.107
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 675,
+        "responseBodySize": 197,
+        "responseHeadersSize": 160
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#d97757\"/><path d=\"M5 13c3-1 5-4 7-4s4 2 7 1c-2 3-5 5-7 5s-4-1-7-2z\" fill=\"#fff\"/></svg>\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 1.444
+    },
+    {
+      "id": "n26",
+      "t": 2.379,
+      "end": 2.42,
+      "method": "POST",
+      "url": "http://127.0.0.1:5175/notes/api/logout",
+      "resourceType": "fetch",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "content-length": "0",
+        "cookie": "••••••••",
+        "host": "127.0.0.1:5175",
+        "origin": "http://127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/posts/42",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "application/json",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:39 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "cache-control": "no-store",
+        "content-type": "application/json",
+        "set-cookie": "••••••••"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": null,
+      "sizes": null,
+      "body": null,
+      "bodyTruncated": false,
+      "bodyEncoding": null,
+      "failure": null,
+      "responseAt": 2.42
+    },
+    {
+      "id": "n30",
+      "t": 2.422,
+      "end": 2.423,
+      "method": "POST",
+      "url": "http://127.0.0.1:5175/notes/api/analytics",
+      "resourceType": "ping",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "*/*",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "content-length": "37",
+        "content-type": "text/plain;charset=UTF-8",
+        "host": "127.0.0.1:5175",
+        "origin": "http://127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/posts/42",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": "{\"event\":\"logout\",\"at\":1796709279766}",
+      "status": 204,
+      "statusText": "No Content",
+      "mimeType": "",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:39 GMT",
+        "keep-alive": "timeout=5"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709279767.166,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.1,
+        "responseStart": 0.452,
+        "responseEnd": 0.779
+      },
+      "sizes": {
+        "requestBodySize": 37,
+        "requestHeadersSize": 674,
+        "responseBodySize": 0,
+        "responseHeadersSize": 111
+      },
+      "body": null,
+      "bodyTruncated": false,
+      "bodyEncoding": "binary",
+      "failure": null,
+      "responseAt": 2.423,
+      "bodySize": 0
+    },
+    {
+      "id": "n32",
+      "t": 2.424,
+      "end": 2.424,
+      "method": "GET",
+      "url": "http://127.0.0.1:5175/notes/logo.svg",
+      "resourceType": "other",
+      "isNavigation": false,
+      "requestHeaders": {
+        "accept": "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-encoding": "gzip, deflate, br, zstd",
+        "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "connection": "keep-alive",
+        "host": "127.0.0.1:5175",
+        "referer": "http://127.0.0.1:5175/notes/login",
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\""
+      },
+      "postData": null,
+      "status": 200,
+      "statusText": "OK",
+      "mimeType": "image/svg+xml",
+      "responseHeaders": {
+        "connection": "keep-alive",
+        "date": "Tue, 08 Dec 2026 05:54:39 GMT",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        "content-type": "image/svg+xml"
+      },
+      "remote": {
+        "ipAddress": "127.0.0.1",
+        "port": 5175
+      },
+      "timing": {
+        "startTime": 1796709279769.249,
+        "domainLookupStart": -1,
+        "domainLookupEnd": -1,
+        "connectStart": -1,
+        "secureConnectionStart": -1,
+        "connectEnd": -1,
+        "requestStart": 0.079,
+        "responseStart": 0.598,
+        "responseEnd": 0.8
+      },
+      "sizes": {
+        "requestBodySize": 0,
+        "requestHeadersSize": 645,
+        "responseBodySize": 197,
+        "responseHeadersSize": 160
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#d97757\"/><path d=\"M5 13c3-1 5-4 7-4s4 2 7 1c-2 3-5 5-7 5s-4-1-7-2z\" fill=\"#fff\"/></svg>\n",
+      "bodyTruncated": false,
+      "bodyEncoding": "text",
+      "failure": null,
+      "responseAt": 2.424
+    }
+  ],
+  "navigations": [
+    {
+      "id": "v4",
+      "t": 0.011,
+      "url": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "id": "v20",
+      "t": 1.44,
+      "url": "http://127.0.0.1:5175/notes/posts/42"
+    },
+    {
+      "id": "v31",
+      "t": 2.422,
+      "url": "http://127.0.0.1:5175/notes/login"
+    }
+  ],
+  "lifecycle": [
+    {
+      "t": 0.025,
+      "event": "DOMContentLoaded",
+      "url": "http://127.0.0.1:5175/notes/login"
+    },
+    {
+      "t": 0.026,
+      "event": "load",
+      "url": "http://127.0.0.1:5175/notes/login"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "s1",
+      "t": 0.002,
+      "reason": "start of scenario",
+      "actionId": null,
+      "url": "about:blank",
+      "title": "",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<html><head></head><body></body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s9",
+      "t": 0.027,
+      "reason": "after goto",
+      "actionId": "a2",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n</body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s11",
+      "t": 0.946,
+      "reason": "after fill",
+      "actionId": "a10",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n</body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s13",
+      "t": 1.274,
+      "reason": "after fill",
+      "actionId": "a12",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n</body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s16",
+      "t": 1.316,
+      "reason": "after click",
+      "actionId": "a14",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n<div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 14px; height: 14px; margin: -7px 0px 0px -7px; background: rgba(217, 119, 87, 0.9); box-shadow: rgba(255, 255, 255, 0.9) 0px 0px 0px 3px; left: 312px; top: 344px; transition: left 0.12s, top 0.12s;\"></div><div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 12px; height: 12px; margin: -6px 0px 0px -6px; border: 3px solid rgba(217, 119, 87, 0.95); left: 312px; top: 344px; transition: transform 0.45s ease-out, opacity 0.45s ease-out;\"></div></body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s23",
+      "t": 1.44,
+      "reason": "after waitForURL",
+      "actionId": "a17",
+      "url": "http://127.0.0.1:5175/notes/posts/42",
+      "title": "Log in · Tern Notes",
+      "localStorage": {
+        "tern.user": "{\"id\":7,\"name\":\"Yeon\",\"email\":\"yeon@example.com\"}"
+      },
+      "sessionStorage": {
+        "tern.lastLogin": "2026-12-08T05:54:38.784Z"
+      },
+      "cookies": [
+        {
+          "name": "session",
+          "value": "••••••••",
+          "domain": "127.0.0.1",
+          "path": "/notes",
+          "expires": -1,
+          "httpOnly": true,
+          "secure": false,
+          "sameSite": "Lax"
+        }
+      ],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\">Signed in as Yeon</span>\n      <button id=\"logout\" class=\"link\" type=\"button\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\"><div class=\"card\"><p>Loading…</p></div></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n<div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 14px; height: 14px; margin: -7px 0px 0px -7px; background: rgba(217, 119, 87, 0.9); box-shadow: rgba(255, 255, 255, 0.9) 0px 0px 0px 3px; left: 312px; top: 344px; transition: left 0.12s, top 0.12s;\"></div><div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 12px; height: 12px; margin: -6px 0px 0px -6px; border: 3px solid rgba(217, 119, 87, 0.95); left: 312px; top: 344px; transition: transform 0.45s ease-out, opacity 0.45s ease-out; transform: scale(4); opacity: 0;\"></div></body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s27",
+      "t": 2.38,
+      "reason": "after click",
+      "actionId": "a25",
+      "url": "http://127.0.0.1:5175/notes/posts/42",
+      "title": "Shipping a mod in a weekend · Tern Notes",
+      "localStorage": {
+        "tern.user": "{\"id\":7,\"name\":\"Yeon\",\"email\":\"yeon@example.com\"}"
+      },
+      "sessionStorage": {
+        "tern.lastLogin": "2026-12-08T05:54:38.784Z"
+      },
+      "cookies": [
+        {
+          "name": "session",
+          "value": "••••••••",
+          "domain": "127.0.0.1",
+          "path": "/notes",
+          "expires": -1,
+          "httpOnly": true,
+          "secure": false,
+          "sameSite": "Lax"
+        }
+      ],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Shipping a mod in a weekend · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\">Signed in as Yeon</span>\n      <button id=\"logout\" class=\"link\" type=\"button\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <article class=\"card\">\n      <h1>Shipping a mod in a weekend</h1>\n      <p>Mods draw beside the conversation. This post collects notes from building one.</p>\n      <ul class=\"comments\" id=\"comments\">\n        <li><b>Mina</b>Great write-up!</li><li><b>Jun</b>Does it work in the desktop app too?</li>\n      </ul>\n      <form id=\"comment-form\">\n        <label for=\"comment\">Add a comment</label>\n        <textarea id=\"comment\" name=\"comment\"></textarea>\n        <button type=\"submit\">Add comment</button>\n      </form>\n    </article></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n<div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 14px; height: 14px; margin: -7px 0px 0px -7px; background: rgba(217, 119, 87, 0.9); box-shadow: rgba(255, 255, 255, 0.9) 0px 0px 0px 3px; left: 895px; top: 24px; transition: left 0.12s, top 0.12s;\"></div><div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 12px; height: 12px; margin: -6px 0px 0px -6px; border: 3px solid rgba(217, 119, 87, 0.95); left: 895px; top: 24px; transition: transform 0.45s ease-out, opacity 0.45s ease-out; transform: scale(4); opacity: 0;\"></div></body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s33",
+      "t": 2.422,
+      "reason": "after waitForURL",
+      "actionId": "a28",
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n<div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 14px; height: 14px; margin: -7px 0px 0px -7px; background: rgba(217, 119, 87, 0.9); box-shadow: rgba(255, 255, 255, 0.9) 0px 0px 0px 3px; left: 895px; top: 24px; transition: left 0.12s, top 0.12s;\"></div><div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 12px; height: 12px; margin: -6px 0px 0px -6px; border: 3px solid rgba(217, 119, 87, 0.95); left: 895px; top: 24px; transition: transform 0.45s ease-out, opacity 0.45s ease-out; transform: scale(4); opacity: 0;\"></div></body></html>",
+      "htmlTruncated": false
+    },
+    {
+      "id": "s34",
+      "t": 3.024,
+      "reason": "end of scenario",
+      "actionId": null,
+      "url": "http://127.0.0.1:5175/notes/login",
+      "title": "Log in · Tern Notes",
+      "localStorage": {},
+      "sessionStorage": {},
+      "cookies": [],
+      "html": "<!DOCTYPE html><html lang=\"en\"><head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Log in · Tern Notes</title>\n    <link rel=\"stylesheet\" href=\"/notes/styles.css\">\n    <link rel=\"icon\" href=\"/notes/logo.svg\">\n  </head>\n  <body>\n    <header class=\"top\">\n      <img src=\"/notes/logo.svg\" alt=\"\" width=\"24\" height=\"24\">\n      <strong>Tern Notes</strong>\n      <span id=\"who\" class=\"who\"></span>\n      <button id=\"logout\" class=\"link\" type=\"button\" hidden=\"\">Log out</button>\n      <a class=\"link\" href=\"/\">Playground</a>\n    </header>\n    <main id=\"app\">\n    <form class=\"card\" id=\"login\">\n      <h1>Log in</h1>\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"username\">\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">\n      <button type=\"submit\">Log in</button>\n      <p class=\"toast\" id=\"login-error\" hidden=\"\"></p>\n    </form></main>\n    <script type=\"module\" src=\"/notes/app.js\"></script>\n  \n\n<div data-dashcam=\"\" style=\"position: fixed; pointer-events: none; z-index: 2147483647; border-radius: 50%; width: 14px; height: 14px; margin: -7px 0px 0px -7px; background: rgba(217, 119, 87, 0.9); box-shadow: rgba(255, 255, 255, 0.9) 0px 0px 0px 3px; left: 895px; top: 24px; transition: left 0.12s, top 0.12s;\"></div></body></html>",
+      "htmlTruncated": false
+    }
+  ],
+  "metrics": [
+    {
+      "t": 0.213,
+      "jsHeapUsed": 1613516,
+      "jsHeapTotal": 2621440,
+      "nodes": 97,
+      "listeners": 7,
+      "documents": 8,
+      "layouts": 2,
+      "recalcStyles": 3
+    },
+    {
+      "t": 0.463,
+      "jsHeapUsed": 2198376,
+      "jsHeapTotal": 3391488,
+      "nodes": 102,
+      "listeners": 20,
+      "documents": 8,
+      "layouts": 5,
+      "recalcStyles": 6
+    },
+    {
+      "t": 0.713,
+      "jsHeapUsed": 2198600,
+      "jsHeapTotal": 3391488,
+      "nodes": 102,
+      "listeners": 20,
+      "documents": 8,
+      "layouts": 12,
+      "recalcStyles": 6
+    },
+    {
+      "t": 0.963,
+      "jsHeapUsed": 2231596,
+      "jsHeapTotal": 3391488,
+      "nodes": 106,
+      "listeners": 20,
+      "documents": 8,
+      "layouts": 18,
+      "recalcStyles": 8
+    },
+    {
+      "t": 1.231,
+      "jsHeapUsed": 2232408,
+      "jsHeapTotal": 3391488,
+      "nodes": 107,
+      "listeners": 20,
+      "documents": 8,
+      "layouts": 25,
+      "recalcStyles": 9
+    },
+    {
+      "t": 1.481,
+      "jsHeapUsed": 2505052,
+      "jsHeapTotal": 3915776,
+      "nodes": 124,
+      "listeners": 20,
+      "documents": 10,
+      "layouts": 29,
+      "recalcStyles": 22
+    },
+    {
+      "t": 1.732,
+      "jsHeapUsed": 2874144,
+      "jsHeapTotal": 4161536,
+      "nodes": 164,
+      "listeners": 34,
+      "documents": 10,
+      "layouts": 30,
+      "recalcStyles": 25
+    },
+    {
+      "t": 2.022,
+      "jsHeapUsed": 2874328,
+      "jsHeapTotal": 4161536,
+      "nodes": 164,
+      "listeners": 34,
+      "documents": 10,
+      "layouts": 31,
+      "recalcStyles": 29
+    },
+    {
+      "t": 2.365,
+      "jsHeapUsed": 2905912,
+      "jsHeapTotal": 4161536,
+      "nodes": 167,
+      "listeners": 34,
+      "documents": 10,
+      "layouts": 31,
+      "recalcStyles": 29
+    },
+    {
+      "t": 2.628,
+      "jsHeapUsed": 2937144,
+      "jsHeapTotal": 4161536,
+      "nodes": 204,
+      "listeners": 35,
+      "documents": 12,
+      "layouts": 40,
+      "recalcStyles": 46
+    },
+    {
+      "t": 2.88,
+      "jsHeapUsed": 2937192,
+      "jsHeapTotal": 4161536,
+      "nodes": 204,
+      "listeners": 35,
+      "documents": 12,
+      "layouts": 40,
+      "recalcStyles": 49
+    },
+    {
+      "t": 3.132,
+      "jsHeapUsed": 2943112,
+      "jsHeapTotal": 4161536,
+      "nodes": 204,
+      "listeners": 35,
+      "documents": 12,
+      "layouts": 41,
+      "recalcStyles": 50
+    },
+    {
+      "t": 3.387,
+      "jsHeapUsed": 2943112,
+      "jsHeapTotal": 4161536,
+      "nodes": 204,
+      "listeners": 35,
+      "documents": 12,
+      "layouts": 41,
+      "recalcStyles": 50
+    }
+  ],
+  "pageTimings": [
+    {
+      "t": 0.026,
+      "url": "http://127.0.0.1:5175/notes/login",
+      "nav": {
+        "name": "http://127.0.0.1:5175/notes/login",
+        "entryType": "navigation",
+        "startTime": 0,
+        "duration": 20.299999952316284,
+        "navigationId": 2974,
+        "initiatorType": "navigation",
+        "deliveryType": "",
+        "nextHopProtocol": "http/1.1",
+        "renderBlockingStatus": "non-blocking",
+        "contentType": "text/html",
+        "contentEncoding": "",
+        "workerStart": 0,
+        "workerRouterEvaluationStart": 0,
+        "workerCacheLookupStart": 0,
+        "workerMatchedRouterSource": "",
+        "workerFinalRouterSource": "",
+        "workerMatchedSourceType": "",
+        "workerFinalSourceType": "",
+        "redirectStart": 0,
+        "redirectEnd": 0,
+        "fetchStart": 0.20000004768371582,
+        "domainLookupStart": 0.20000004768371582,
+        "domainLookupEnd": 0.20000004768371582,
+        "connectStart": 0.20000004768371582,
+        "secureConnectionStart": 0,
+        "connectEnd": 0.20000004768371582,
+        "requestStart": 0.5999999046325684,
+        "responseStart": 3,
+        "firstInterimResponseStart": 0,
+        "finalResponseHeadersStart": 3,
+        "responseEnd": 3.0999999046325684,
+        "transferSize": 1001,
+        "encodedBodySize": 701,
+        "decodedBodySize": 701,
+        "responseStatus": 200,
+        "serverTiming": [],
+        "unloadEventStart": 0,
+        "unloadEventEnd": 0,
+        "domInteractive": 7.299999952316284,
+        "domContentLoadedEventStart": 18.59999990463257,
+        "domContentLoadedEventEnd": 18.59999990463257,
+        "domComplete": 20.299999952316284,
+        "loadEventStart": 20.299999952316284,
+        "loadEventEnd": 20.299999952316284,
+        "type": "navigate",
+        "redirectCount": 0,
+        "activationStart": 0,
+        "criticalCHRestart": 0,
+        "notRestoredReasons": null,
+        "confidence": {
+          "randomizedTriggerRate": 0.4994798,
+          "value": "low"
+        }
+      },
+      "paints": []
+    }
+  ],
+  "result": {
+    "ok": true
+  }
+}

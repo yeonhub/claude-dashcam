@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "ids": [
+    "sample01-7e1d-4c2a-9b55-0d3f6a1c8e42"
+  ],
+  "shortId": "sample01",
+  "title": "Tern Notes tests",
+  "project": "~/projects/tern-notes",
+  "startedAt": 1796709276574,
+  "keep": false
+}
