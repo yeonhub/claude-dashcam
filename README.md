@@ -48,7 +48,12 @@ claude --plugin-dir ./claude-dashcam
 
 Then, in that session:
 
-- **The band above the prompt** shows dashcam's state, with three buttons:
+- **The band above the prompt** shows dashcam's state, with three buttons. The state is one of:
+  - *Ready*: how to start a recording, or, once there are some, the last recording with its result and how many failed.
+  - *Recording*: the scenario, the time, and clicks, requests and errors so far.
+  - *Paused*: nothing is recorded in this session.
+
+  The buttons:
   - **Pause**: pause or resume recording for this session.
   - **Player**: open the player in its own window. There is one window per session. If it is already open, dashcam says so. The window stays until you close it, even after the session ends.
   - **Off**: hide dashcam for this session.

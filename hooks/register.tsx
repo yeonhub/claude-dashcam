@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import { message, toLang } from './messages'
 import type { Lang, MessageKey } from './messages'
+import type { DashcamLiveRecording, DashcamRecordingLabel, DashcamSessionSummary } from '../types'
 
 // dashcam: a band above the prompt whose Player button opens the web player
 // (server/server.mjs + player/) in an app window; the player is where
@@ -26,46 +27,114 @@ type Recording = { key: string; startedAt: number; session: { project: string | 
 const isOffAtom = atom({ plugin: 'dashcam', key: 'isOff' } as const, false)
 // Paused for this session: the band stays, recording holds until Resume. Kept across a resume.
 const isPausedAtom = atom({ plugin: 'dashcam', key: 'isPaused' } as const, false)
+// This session's recordings so far, read from disk at session start; the recorder updates it after each one.
+const summaryAtom = atom({ plugin: 'dashcam', key: 'summary' } as const, null as DashcamSessionSummary)
+// The recording in progress; set and updated by the recorder.
+const liveAtom = atom({ plugin: 'dashcam', key: 'live' } as const, null as DashcamLiveRecording)
 
 // Module-level state; a reload starts it over.
 let project = ''
 let isServerStarting = false
 
-// ---------- language ----------
-// The UI language comes from the shared settings (`player.language`), the same
-// file the player edits. "system" follows the shell's locale here.
-const LANGUAGE_TTL_MS = 3000
+// ---------- shared settings ----------
+// ~/.dashcam/settings.json, the file the player edits, read again at most
+// every few seconds (or at once with `fresh`). The band reads the UI
+// language ("system" follows the shell's locale) and the recording trigger.
+const SETTINGS_TTL_MS = 3000
 let shell: { home: string; locale: string } | null = null
-let language: { value: Lang; readAt: number } | null = null
+let settings: { values: Record<string, unknown>; readAt: number } | null = null
 
 async function shellEnv($: EngineInterface) {
   if (shell) return shell
   try {
     const r = await $.process.run(['sh', '-c', 'printf "%s\n%s" "$HOME" "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeoutMs: 2000 })
-    const [home = '', locale = ''] = r.stdout.split('\n')
-    shell = { home, locale }
+    const [home = '', envLocale = ''] = r.stdout.split('\n')
+    shell = { home, locale: envLocale || (await macLanguage($)) }
   } catch {
-    // No POSIX shell (Windows): the settings file can't be found, so English.
+    // No POSIX shell (Windows): the settings file can't be found, so defaults.
     shell = { home: '', locale: '' }
   }
   return shell
 }
 
-// Read again at most every few seconds, or at once with `fresh`.
-async function lang($: EngineInterface, fresh = false): Promise<Lang> {
-  const now = await $.clock.now()
-  if (!fresh && language && now - language.readAt < LANGUAGE_TTL_MS) return language.value
-  const { home, locale } = await shellEnv($)
-  let setting = 'system'
+// Apps started from the Dock or Finder get no LANG, so on macOS the first of
+// the person's preferred languages stands in (read only, e.g. "ko-KR").
+async function macLanguage($: EngineInterface): Promise<string> {
   try {
-    const values = JSON.parse(await $.fs.read(`${home}/.dashcam/settings.json`)) as Record<string, unknown>
-    if (typeof values['player.language'] === 'string') setting = values['player.language']
+    const r = await $.process.run(['defaults', 'read', '-g', 'AppleLanguages'], { timeoutMs: 2000 })
+    return /"?([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*)"?/.exec(r.stdout.replace(/^\s*\(/, ''))?.[1] ?? ''
+  } catch {
+    return ''
+  }
+}
+
+async function readSettings($: EngineInterface, fresh = false): Promise<Record<string, unknown>> {
+  const now = await $.clock.now()
+  if (!fresh && settings && now - settings.readAt < SETTINGS_TTL_MS) return settings.values
+  const { home } = await shellEnv($)
+  let values: Record<string, unknown> = {}
+  try {
+    values = JSON.parse(await $.fs.read(`${home}/.dashcam/settings.json`)) as Record<string, unknown>
   } catch {}
-  language = { value: setting === 'system' ? toLang(locale) : toLang(setting), readAt: now }
-  return language.value
+  settings = { values, readAt: now }
+  return values
+}
+
+async function lang($: EngineInterface, fresh = false): Promise<Lang> {
+  const setting = (await readSettings($, fresh))['player.language']
+  return typeof setting === 'string' && setting !== 'system' ? toLang(setting) : toLang((await shellEnv($)).locale)
 }
 
 const msg = async ($: EngineInterface, key: MessageKey, vars?: Record<string, string | number>) => message(await lang($), key, vars)
+
+// ---------- this session's recordings ----------
+// "01-2" from the request and scenario numbers, else the folder's own prefix.
+function recordingLabel(folder: string, r: { title?: string; source?: { request?: { index?: number }; scenario?: { index?: number; title?: string; result?: string } } }): DashcamRecordingLabel {
+  const request = r.source?.request?.index
+  const scenario = r.source?.scenario?.index
+  const result = r.source?.scenario?.result
+  return {
+    number: request && scenario ? `${String(request).padStart(2, '0')}-${scenario}` : (folder.split('_')[0] ?? folder),
+    title: r.source?.scenario?.title ?? r.title ?? folder,
+    result: result === 'pass' || result === 'fail' || result === 'unclear' ? result : null,
+  }
+}
+
+// Finds this session's folder in the project's recordings (session.json
+// lists every id the session has had) and sums up its recordings. Recordings
+// in a folder chosen in the settings are counted by the recorder as they are
+// made; this scan covers a resumed session's earlier ones in the project.
+async function scanSummary($: EngineInterface, sessionId: string): Promise<DashcamSessionSummary> {
+  const root = `${project}/.dashcam/recordings`
+  try {
+    if (!(await $.fs.exists(root))) return null
+    for (const entry of await $.fs.list(root)) {
+      if (entry.kind !== 'dir' || entry.name.startsWith('.')) continue
+      const folder = `${root}/${entry.name}`
+      let ids: unknown
+      try {
+        ids = (JSON.parse(await $.fs.read(`${folder}/session.json`)) as { ids?: unknown }).ids
+      } catch {
+        continue
+      }
+      if (!Array.isArray(ids) || !ids.includes(sessionId)) continue
+      const names = (await $.fs.list(folder)).filter(x => x.kind === 'dir' && !x.name.startsWith('.')).map(x => x.name).sort()
+      let count = 0
+      let failed = 0
+      let last: DashcamRecordingLabel | null = null
+      for (const name of names) {
+        try {
+          const label = recordingLabel(name, JSON.parse(await $.fs.read(`${folder}/${name}/recording.json`)))
+          count++
+          if (label.result === 'fail') failed++
+          last = label
+        } catch {}
+      }
+      return last ? { count, failed, last } : null
+    }
+  } catch {}
+  return null
+}
 
 // The recording a new player window opens on: the newest of this project,
 // else the newest anywhere (the samples, before the first recording).
@@ -232,6 +301,9 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     project = e.cwd
     await lang($, true)
+    await update($, summaryAtom, () => null)
+    await update($, liveAtom, () => null)
+    void scanSummary($, await $.session.id()).then(summary => update($, summaryAtom, () => summary))
     await $.command.register({ name: 'dashcam', description: await msg($, 'command.description') })
     $.ui.status(undefined)
     for (const id of RETIRED_PANES) {
@@ -267,25 +339,60 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || (await read($, isOffAtom))) return next(e)
     const isPaused = await read($, isPausedAtom)
+    const live = await read($, liveAtom)
+    const summary = await read($, summaryAtom)
     const l = await lang($)
     const m = (key: MessageKey, vars?: Record<string, string | number>) => message(l, key, vars)
-    // TEMP: placeholder numbers until the recorder reports real ones.
-    const stats = m('band.stats', { time: '0:42', clicks: 5, requests: 12 })
+    const plural = (key: 'band.count' | 'band.errors', n: number) => m(n === 1 ? `${key}.one` : `${key}.other`, { n })
     const { Box, Text, Button } = $.ui.resolve(e)
+    const mark = (result: DashcamRecordingLabel['result']) =>
+      result === 'pass' ? <Text color="green">✓</Text> : result === 'fail' ? <Text color="red">✗</Text> : <Text dimColor>?</Text>
+
+    let status
+    if (isPaused) {
+      // Paused wins: nothing is recorded, whatever Claude does.
+      status = (
+        <Text>
+          <Text color="yellow" bold>{`⏸ ${m('band.paused')}`}</Text>
+          <Text dimColor>{` · ${m('band.pausedNote')}`}</Text>
+        </Text>
+      )
+    } else if (live) {
+      const seconds = Math.max(0, Math.floor(((await $.clock.now()) - live.startedAt) / 1000))
+      const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      status = (
+        <Text>
+          <Text color="red" bold>{`● ${m('band.rec')}`}</Text>
+          <Text dimColor>{` · ${m('band.live', { number: live.number, title: live.title, time, clicks: live.clicks, requests: live.requests })}`}</Text>
+          {live.errors > 0 ? <Text color="red">{` · ${plural('band.errors', live.errors)}`}</Text> : null}
+        </Text>
+      )
+    } else if (summary) {
+      status = (
+        <Text>
+          <Text color="green">● </Text>
+          <Text bold>{m('band.ready')}</Text>
+          <Text dimColor>{` · ${m('band.last', { number: summary.last.number, title: summary.last.title })} `}</Text>
+          {mark(summary.last.result)}
+          <Text dimColor>{` · ${plural('band.count', summary.count)}`}</Text>
+          {summary.failed > 0 ? <Text color="red">{` ${m('band.failed', { n: summary.failed })}`}</Text> : null}
+        </Text>
+      )
+    } else {
+      // Before the first recording: how to start one.
+      const isAuto = (await readSettings($))['recording.trigger'] === 'ui-changes'
+      status = (
+        <Text>
+          <Text color="green">● </Text>
+          <Text bold>{m('band.ready')}</Text>
+          <Text dimColor>{` · ${m(isAuto ? 'band.hint.auto' : 'band.hint.asked')}`}</Text>
+        </Text>
+      )
+    }
+
     return (
       <Box flexDirection="row" gap={1} flexWrap="wrap">
-        {isPaused ? (
-          <Text>
-            <Text color="yellow" bold>{m('band.paused')}</Text>
-            <Text dimColor>{stats}</Text>
-          </Text>
-        ) : (
-          <Text>
-            <Text color="red" bold>{m('band.rec')}</Text>
-            <Text dimColor>{`${stats} · `}</Text>
-            <Text color="red">{m('band.errors', { n: 1 })}</Text>
-          </Text>
-        )}
+        {status}
         <Button key="pause" onPress={() => update($, isPausedAtom, v => !v)}>
           {m(isPaused ? 'button.resume' : 'button.pause')}
         </Button>

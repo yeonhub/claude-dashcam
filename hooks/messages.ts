@@ -4,11 +4,22 @@
 // The player has its own packs in player/i18n/.
 
 const EN = {
-  'band.rec': '● dashcam REC ',
-  'band.paused': '⏸ dashcam paused ',
-  // TEMP: placeholder numbers until the recorder reports real ones.
-  'band.stats': '{time} · {clicks} clicks · {requests} requests',
-  'band.errors': '{n} error',
+  // Waiting: no recording in progress.
+  'band.ready': 'dashcam ready',
+  'band.hint.asked': 'Say "with dashcam" in a request to record it',
+  'band.hint.auto': 'Claude tests its UI changes automatically',
+  'band.last': 'Last: {number} {title}',
+  'band.count.one': '{n} recording',
+  'band.count.other': '{n} recordings',
+  'band.failed': '({n} failed)',
+  // Recording.
+  'band.rec': 'dashcam recording',
+  'band.live': '{number} {title} · {time} · {clicks} clicks · {requests} requests',
+  'band.errors.one': '{n} error',
+  'band.errors.other': '{n} errors',
+  // Paused.
+  'band.paused': 'dashcam paused',
+  'band.pausedNote': 'Not recording in this session',
   'button.pause': 'Pause',
   'button.resume': 'Resume',
   'button.player': 'Player',
@@ -29,10 +40,19 @@ export type Lang = 'en' | 'ko'
 
 // Korean locale table.
 const KO: Partial<Record<MessageKey, string>> = {
-  'band.rec': '● dashcam 녹화 중 ',
-  'band.paused': '⏸ dashcam 일시정지 ',
-  'band.stats': '{time} · 클릭 {clicks} · 요청 {requests}',
-  'band.errors': '오류 {n}',
+  'band.ready': 'dashcam 대기 중',
+  'band.hint.asked': '"대시캠으로 ~ 해봐"라고 하면 녹화해요',
+  'band.hint.auto': '화면을 바꾸면 자동으로 테스트해요',
+  'band.last': '마지막: {number} {title}',
+  'band.count.one': '녹화 {n}개',
+  'band.count.other': '녹화 {n}개',
+  'band.failed': '(실패 {n})',
+  'band.rec': 'dashcam 녹화 중',
+  'band.live': '{number} {title} · {time} · 클릭 {clicks} · 요청 {requests}',
+  'band.errors.one': '오류 {n}',
+  'band.errors.other': '오류 {n}',
+  'band.paused': 'dashcam 일시정지',
+  'band.pausedNote': '이 세션은 녹화하지 않아요',
   'button.pause': '일시정지',
   'button.resume': '다시 시작',
   'button.player': '플레이어',
