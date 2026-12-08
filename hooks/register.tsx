@@ -487,12 +487,15 @@ export const register: Register = on => {
         await setLive($, answer.live)
         if (answer.notice) $.ui.toast(answer.notice.path)
         if (answer.error) return { deny: answer.error }
-        // A registered tool answers as an MCP tool does: text, or content blocks for an image.
-        if (!answer.image) return { result: answer.text ?? '' }
+        // Text as the result; an image goes in `content`, the blocks the model
+        // reads in its place (Messages API form).
+        const text = answer.text ?? ''
+        if (!answer.image) return { result: text }
         return {
-          result: [
-            { type: 'text', text: answer.text ?? '' },
-            { type: 'image', data: answer.image, mimeType: 'image/jpeg' },
+          result: text,
+          content: [
+            { type: 'text', text: text || 'Screenshot of the dashcam browser.' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: answer.image } },
           ],
         }
       } catch (err) {
