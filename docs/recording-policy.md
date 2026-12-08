@@ -49,17 +49,18 @@ Claude uses the dashcam browser in two cases:
 The mod can't run Node or Playwright itself, so each session starts a small Node process, the **browser host**, that drives the dashcam browser and records.
 
 - **One per session.** The host starts the first time Claude uses a dashcam browser tool in a session. Each host has its own browser and profile, so sessions never share a browser, and one crashing doesn't stop another.
-- **Talking to it:** the mod sends each tool call to the host over HTTP on 127.0.0.1 and returns the host's answer to Claude.
+- **Talking to it:** the mod sends each tool call to the host over HTTP on 127.0.0.1 and returns the host's answer to Claude. The host writes its port and a random token to `~/.dashcam/hosts/<session id>.json` (readable by the user only); every request carries the token. Its log is `~/.dashcam/hosts/<session id>.log`.
 - **No permission prompts:** the dashcam tools run without asking. The dashcam browser has its own profile with none of the person's sign-ins or cookies, so a test runs without a prompt at every click. Off still removes the tools entirely.
 - **Lifetime: as long as the session.** There is no idle timeout. The browser stays open between requests, with its page and sign-ins, until one of these:
   - the session ends;
   - the person turns dashcam Off for the session;
   - the person closes the browser window. The next dashcam tool call opens it again.
 - **Started detached,** like the player server (see Player lifetime): a reload of the mod (an update, or editing it during development) must not close the browser in the middle of a test. The mod finds its session's host again by session id.
-- **No orphans:** the mod checks in with the host regularly. If Claude Code quits without ending the session (a crash, a force quit), the check-ins stop and the host closes the browser and exits after a few minutes. This is not an idle timeout: a session that is open but quiet keeps checking in.
-- **Sign-ins survive a restart.** The profile is a folder kept per session, so a reopened browser still has its cookies and storage. Only the open page is lost.
-- **Playwright ships with the mod.** `playwright-core` (Apache-2.0, about 8 MB, no browsers) is included in the mod, so dashcam works right after install, offline too. It drives the installed Chrome or Edge. Version 1.48 drives Chrome 158 correctly. Playwright is upgraded deliberately, not automatically.
-- The capture pipeline is the one in `dev/record` (screencast frames to fragmented MP4 in the browser, cut per scenario). It moves into the mod as the host's recorder.
+- **No orphans:** the mod checks in with the host every 30 seconds. If Claude Code quits without ending the session (a crash, a force quit), the check-ins stop and the host closes the browser and exits after 3 minutes. This is not an idle timeout: a session that is open but quiet keeps checking in, and the host's clock stops while the machine sleeps.
+- **Two browsers:** the dashcam browser (shown or in the background) and a small headless one that encodes the video, so the encoder never shows as a tab or window.
+- **Sign-ins survive a restart.** The profile is a folder kept per session (`~/.dashcam/profiles/<session id>`), so a reopened browser still has its cookies and storage. Only the open page is lost.
+- **Playwright ships with the mod.** `playwright-core` (Apache-2.0, about 6.5 MB without its type files, no browsers) is included in the mod as `host/vendor/playwright-core`, with its license and notices, so dashcam works right after install, offline too. It drives the installed Chrome or Edge. Version 1.48 drives Chrome 158 correctly. Playwright is upgraded deliberately, not automatically.
+- The capture pipeline (`host/video-capture.mjs`: screencast frames to fragmented MP4 in the browser, cut per scenario) is shared with the dev recorder in `dev/record`.
 
 ## 2. When a recording is made
 
@@ -100,13 +101,13 @@ Passwords, tokens and cookies are masked by default (Privacy settings).
 A scenario is one test flow with its own goal, such as "sign in with the test account and sign out". Claude marks scenarios with the dashcam tools:
 
 ```
-dashcam_scenario_start({ title: "Sign in with the test account, then sign out" })
+scenario_start({ title: "Sign in with the test account, then sign out" })
   ... actions ...
-dashcam_scenario_end({ result: "pass" })
+scenario_end({ result: "pass" })
 
-dashcam_scenario_start({ title: "Sign in with a wrong password", freshState: true })
+scenario_start({ title: "Sign in with a wrong password", freshState: true })
   ... actions ...
-dashcam_scenario_end({ result: "pass", note: "Shows 'Wrong password'" })
+scenario_end({ result: "pass", note: "Shows 'Wrong password'" })
 ```
 
 - **Title:** the scenario's title names the recording in the player.
@@ -302,13 +303,39 @@ The recording list mirrors the folders on disk, **project → session → record
 
 This is the text dashcam gives Claude: in the tool descriptions, and as a system prompt section while dashcam is on. This document owns the wording. When the code changes it, update it here too.
 
+The section is `hooks/guide.ts`. Its text:
+
 > **Testing in the browser with dashcam**
 >
-> - Use the dashcam browser tools (`dashcam_*`) when the person asks for dashcam ("with dashcam", "대시캠으로") or when a standing instruction asks you to test your changes. Don't use them for reading docs or other sites you aren't testing.
-> - When standing instructions ask you to test: after a change that affects what a page shows or does, open the app in the dashcam browser and exercise the change the way a user would. Changes that don't reach a page need no browser test, such as docs, build scripts or backend code with no visible effect. If you can't tell, test.
-> - Give each separate test flow its own scenario. Call `dashcam_scenario_start` with a short title of the goal, and `dashcam_scenario_end` with the result. A request with two flows ("sign in and out, then try a wrong password") means two scenarios. Use `freshState: true` when a flow must not inherit an earlier sign-in or data.
+> dashcam records browser tests. Its tools (`mcp__dashcam__*`) drive the dashcam browser, a Chrome or Edge window with its own profile, and record each test flow as a video with its console, network, DOM and storage.
+>
+> - Use the dashcam tools when the person asks for dashcam ("with dashcam", or the Korean "대시캠으로")*[standing]*. Don't use them for reading docs or other sites you aren't testing, and don't use another browser tool for that work.
+> - Give each separate test flow its own scenario: `mcp__dashcam__scenario_start` with a short title of the goal, then the steps, then `mcp__dashcam__scenario_end` with the result. A request with two flows ("sign in and out, then try a wrong password") means two scenarios. Use `freshState: true` when a flow must not inherit an earlier sign-in or data.
+> - Act with refs: navigate and snapshot return the page with a ref for each control (`[ref=e12]`); click, type, select and press take that ref.
 > - Judge the result yourself: `pass` when the flow did what the request expected, `fail` when it didn't, `unclear` when you couldn't tell. Say why in `note`.
-> - After testing, tell the person what you tested, the result of each scenario, and any console errors or failed requests that dashcam reports.
+> - After testing, tell the person what you tested, the result of each scenario, any console errors or failed requests dashcam reported, and where the recordings were saved.
+
+*[standing]*, only with "Test UI changes automatically" on: ", or when a standing instruction asks you to test your changes. The person turned on "Test UI changes automatically": after a change that affects what a page shows or does, open the app in the dashcam browser and exercise the change the way a user would. Changes that don't reach a page need no browser test (docs, build scripts, backend code with no visible effect). If you can't tell, test."
+
+A prompt that names dashcam also gets this note, unseen by the person: "The person asked for dashcam in this request: do the browser work with the dashcam tools (mcp__dashcam__*), one scenario per test flow, so it is recorded."
+
+### The tools
+
+Listed as `mcp__dashcam__<name>`, served by the session's browser host (`host/session.mjs`). Descriptions in `hooks/tools.ts`.
+
+| Tool | What it does |
+|---|---|
+| `scenario_start` | Starts one recording: `title`, `freshState` |
+| `scenario_end` | Ends it with `result` and `note`; answers where it was saved, plus its console errors and failed requests (when "Send a summary to Claude" is on) |
+| `navigate` | Opens a URL, or `back`, `forward`, `reload` |
+| `snapshot` | The page as text: headings, landmarks, text, and each control with a ref (`[ref=e12]`). Refs stay on the elements between snapshots and are left out of the recorded DOM |
+| `click`, `type`, `select`, `press` | UI actions on a ref. `type` masks password fields, and any value with `secret` |
+| `wait` | For a text to appear or go, or for some seconds (at most 10) |
+| `screenshot` | The page as an image |
+| `tabs` | Lists, selects or closes tabs |
+| `logs` | Console and network of the open recording so far |
+
+Every action answers with the page afterwards (title, URL, the recording in progress, new console errors and failed requests, and the snapshot), so Claude rarely needs a separate snapshot.
 
 ### Safety nets
 
@@ -351,12 +378,13 @@ The choices a person may change are settings, in `player/settings-schema.js`, sh
 | Setting | Default | Decision it changes |
 |---|---|---|
 | Record when Claude uses the dashcam browser (`recording.enabled`) | on | Off works like Pause in every session |
-| Record video (`recording.video`) | on | Off keeps logs, network and snapshots only |
+| Record video (`recording.video`) | on | Off keeps logs, network and snapshots only. The player then shows the timeline without a video |
 | Video format (`recording.videoFormat`) | MP4 | WebM instead. The downloaded Chromium always records WebM |
 | When Claude uses dashcam (`recording.trigger`) | When asked | *Also test UI changes automatically* turns on the standing instruction (section 1) |
 | Keep recordings without clicks or typing (`recording.keepWithoutActions`) | off | The UI-action rule (section 2) |
-| Browser (`browser.app`) | Automatic | Automatic means Chrome, then Edge, then Chromium. Or one of them |
+| Browser (`browser.app`) | Automatic | Automatic means Chrome, then Edge. Or one of them. Chromium works only where a Playwright Chromium is already installed |
 | Browser window (`browser.show`) | Show while Claude works | *Run in the background*: no window, same recording |
+| Page size (`browser.viewport`) | 1280 × 800 | The page area of the dashcam browser, which is also the video size: 1024 × 768, 1280 × 800, 1440 × 900 or 1920 × 1080 |
 | Open the player when a recording ends (`after.openPlayer`) | Only when there are problems | |
 | Send a summary to Claude (`after.summaryToClaude`) | on | |
 | Mask password fields / tokens and cookies (`privacy.*`) | on | |

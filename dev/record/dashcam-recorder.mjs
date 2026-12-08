@@ -4,7 +4,7 @@
 //   <root>/<date>_<session title>_<short id>/
 //     session.json                     session ids, title, project, start time
 //     <request>-<scenario>_<title>[_fail]/
-//       video.mp4                      the screen (see video-capture.mjs)
+//       video.mp4                      the screen (see host/video-capture.mjs)
 //       recording.json                 every action, console message, page error,
 //                                      request, navigation, DOM and storage
 //                                      snapshot and metric sample, each stamped
@@ -25,7 +25,8 @@ import { chromium } from 'playwright-core'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { startVideoCapture } from './video-capture.mjs'
+import { startVideoCapture } from '../../host/video-capture.mjs'
+import { actionsMarkdown, consoleLog, har, slugify } from '../../host/readable.mjs'
 
 const BODY_LIMIT = 100_000
 const DOM_LIMIT = 400_000
@@ -61,21 +62,6 @@ const round = n => Math.round(n * 1000) / 1000
 const wallNow = () => performance.timeOrigin + performance.now()
 const pad2 = n => String(n).padStart(2, '0')
 
-// Turns a title into a folder name: letters of any language are kept, ASCII
-// letters go lower case, spaces and punctuation runs become one "-", characters
-// a file system can't take and emoji are dropped, at most 40 characters.
-export function slugify(title) {
-  const cleaned = String(title ?? '')
-    .normalize('NFC')
-    .replace(/[\p{Extended_Pictographic}‍️]/gu, '')
-    .replace(/[/\\:*?"<>|\p{Cc}]/gu, '')
-    .replace(/[A-Z]+/g, s => s.toLowerCase())
-    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-  const cut = [...cleaned].slice(0, 40).join('').replace(/-+$/, '')
-  return cut || 'untitled'
-}
-
 // Sizes the window so the page's own area is exactly `want`. The screencast
 // sends what the window shows, so an emulated viewport would not be enough.
 async function fitWindow(page, cdp, want) {
@@ -93,112 +79,9 @@ async function fitWindow(page, cdp, want) {
   return page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
 }
 
-// ---------- readable copies ----------
-
-function consoleLog(rec) {
-  const lines = [
-    ...rec.console.map(c => {
-      const at = c.location?.url ? `  (${c.location.url}:${(c.location.lineNumber ?? 0) + 1})` : ''
-      return { t: c.t, text: `${c.level.padEnd(7)} ${c.text}${at}` }
-    }),
-    ...rec.errors.map(e => ({ t: e.t, text: `${'error'.padEnd(7)} Uncaught ${e.name}: ${e.message}${e.stack ? `\n${e.stack.replace(/^/gm, '            ')}` : ''}` })),
-  ].sort((a, b) => a.t - b.t)
-  return `# ${rec.title}\n# console of ${rec.id}, times in seconds since the video started\n${lines.map(l => `[${l.t.toFixed(3).padStart(8)}] ${l.text}`).join('\n')}\n`
-}
-
-function har(rec, creatorVersion) {
-  const headers = h => Object.entries(h ?? {}).map(([name, value]) => ({ name, value: String(value) }))
-  const iso = t => new Date(rec.startedAt + t * 1000).toISOString()
-  const span = (a, b) => (a >= 0 && b >= 0 && b >= a ? round(b - a) : -1)
-  const entries = rec.network.map(n => {
-    const tm = n.timing ?? {}
-    const url = new URL(n.url)
-    const wait = span(tm.requestStart, tm.responseStart)
-    const receive = span(tm.responseStart, tm.responseEnd)
-    const time = n.end != null ? round((n.end - n.t) * 1000) : 0
-    const entry = {
-      pageref: 'page_1',
-      startedDateTime: iso(n.t),
-      time,
-      request: {
-        method: n.method,
-        url: n.url,
-        httpVersion: 'HTTP/1.1',
-        cookies: [],
-        headers: headers(n.requestHeaders),
-        queryString: [...url.searchParams].map(([name, value]) => ({ name, value })),
-        headersSize: -1,
-        bodySize: n.postData ? Buffer.byteLength(n.postData) : 0,
-      },
-      response: {
-        status: n.status ?? 0,
-        statusText: n.statusText ?? '',
-        httpVersion: 'HTTP/1.1',
-        cookies: [],
-        headers: headers(n.responseHeaders),
-        content: {
-          size: n.bodyEncoding === 'binary' ? (n.bodySize ?? 0) : n.body != null ? Buffer.byteLength(n.body) : 0,
-          mimeType: n.mimeType || 'x-unknown',
-          ...(n.bodyEncoding === 'text' && n.body != null ? { text: n.body } : {}),
-        },
-        redirectURL: n.responseHeaders?.location ?? '',
-        headersSize: -1,
-        bodySize: n.sizes?.responseBodySize ?? -1,
-      },
-      cache: {},
-      timings: {
-        blocked: -1,
-        dns: span(tm.domainLookupStart, tm.domainLookupEnd),
-        connect: span(tm.connectStart, tm.connectEnd),
-        ssl: span(tm.secureConnectionStart, tm.connectEnd),
-        send: 0,
-        wait: wait >= 0 ? wait : time,
-        receive: receive >= 0 ? receive : 0,
-      },
-    }
-    if (n.postData != null) {
-      entry.request.postData = { mimeType: n.requestHeaders?.['content-type'] ?? '', text: n.postData }
-    }
-    if (n.remote?.ipAddress) entry.serverIPAddress = n.remote.ipAddress
-    if (n.failure) entry._failure = n.failure
-    return entry
-  })
-  return {
-    log: {
-      version: '1.2',
-      creator: { name: 'dashcam', version: creatorVersion },
-      browser: { name: rec.env.browser.name, version: rec.env.browser.version },
-      pages: [{ startedDateTime: iso(0), id: 'page_1', title: rec.title, pageTimings: {} }],
-      entries,
-    },
-  }
-}
-
-function actionsMarkdown(rec) {
-  const { request, scenario } = rec.source
-  const mark = { pass: '✓ pass', fail: '✗ fail', unclear: '? unclear' }[scenario.result] ?? scenario.result
-  const target = a =>
-    a.kind === 'goto' || a.kind === 'waitForURL'
-      ? a.url
-      : [a.label ? `"${a.label}"` : null, `\`${a.selector}\``, a.value != null ? `← "${a.value}"` : null, a.key ? `key ${a.key}` : null]
-          .filter(Boolean)
-          .join(' ')
-  return [
-    `# ${rec.title}`,
-    '',
-    `- **Request ${request.index}:** ${request.text}`,
-    `- **Scenario ${scenario.index}:** ${scenario.title}`,
-    `- **Result:** ${mark}${scenario.note ? `. ${scenario.note}` : ''}`,
-    `- **Recorded:** ${new Date(rec.startedAt).toISOString()}, ${rec.duration.toFixed(1)} s`,
-    '',
-    '| Time | Step | Target | |',
-    '|---:|---|---|---|',
-    ...rec.actions.map(a => `| ${a.t.toFixed(2)} s | ${a.kind} | ${target(a).replace(/\|/g, '\\|')} | ${a.ok ? '✓' : `✗ ${a.error ?? ''}`} |`),
-    '',
-  ].join('\n')
-}
-
 // ---------- the session ----------
+
+export { slugify }
 
 export async function openSession({
   root,
@@ -230,7 +113,7 @@ export async function openSession({
     platform: process.platform,
     headless,
   }
-  const capture = await startVideoCapture({ browser, page, size: actual })
+  const capture = await startVideoCapture({ helperBrowser: browser, page, size: actual })
 
   // Secret values typed in this session, masked wherever they show up again.
   const secrets = new Set()

@@ -3,9 +3,14 @@ import type { EngineInterface, Register } from 'claude-code'
 import { message, toLang } from './messages'
 import type { Lang, MessageKey } from './messages'
 import type { DashcamLiveRecording, DashcamRecordingLabel, DashcamSessionSummary } from '../types'
+import { KEYWORD, KEYWORD_NOTE, NUDGE, guide } from './guide'
+import { callTool, endRequest, heartbeat, liveStatus, shutdownHost } from './host'
+import type { HostSpec, Made } from './host'
+import { TOOLS, UI_FILE } from './tools'
 
-// dashcam: a band above the prompt whose Player button opens the web player
-// (server/server.mjs + player/) in an app window; the player is where
+// dashcam: browser tools that record Claude's tests (served by the session's
+// browser host, host/), a band above the prompt that shows what is recorded,
+// and the web player (server/server.mjs + player/) in an app window, where
 // recordings are browsed and replayed. The player server is started on
 // demand, detached: it serves every session, outlives this one and any
 // reload of this module, and never stops on idle, so a player window works
@@ -35,6 +40,16 @@ const liveAtom = atom({ plugin: 'dashcam', key: 'live' } as const, null as Dashc
 // Module-level state; a reload starts it over.
 let project = ''
 let isServerStarting = false
+let sessionId = ''
+// Earlier ids of this conversation (a desktop app rewind forks a new id).
+let priorIds: string[] = []
+let transcriptPath = ''
+// The message being worked on, by its main-loop turn.
+let currentRequest: { id: string; text: string } = { id: 'start', text: '' }
+// What this request did: used the dashcam tools, changed UI files.
+let turnFlags = { usedDashcam: false, changedUi: false, isNudge: false }
+let liveTimer: { cancel: () => void } | null = null
+const TOOL_PREFIX = 'mcp__dashcam__'
 
 // ---------- shared settings ----------
 // ~/.dashcam/settings.json, the file the player edits, read again at most
@@ -279,28 +294,130 @@ async function playersOf($: EngineInterface, session: string): Promise<number> {
 // One player window per session. None open: open one on the newest recording
 // (or the start page when there is none) and bring it to the front. One open:
 // leave it and say so.
-async function openPlayer($: EngineInterface) {
+// With `key`, on that recording: an open window is asked to load it.
+async function openPlayer($: EngineInterface, key?: string) {
   if (!(await startServer($))) {
     $.ui.toast(await msg($, 'toast.noServer'))
     return
   }
   const session = await $.session.id()
   if ((await playersOf($, session)) > 0) {
+    if (key) {
+      await $.http
+        .fetch(`${BASE}/api/control`, { method: 'POST', body: JSON.stringify({ session, type: 'seek', recording: key, t: 0 }) })
+        .catch(() => null)
+      return
+    }
     // Raising that window would need OS automation permissions, so say where it is instead.
     $.ui.toast(await msg($, 'toast.playerOpen'))
     return
   }
   await registerProject($)
-  const newest = await newestRecording($)
-  const url = `${PUBLIC}/${newest ? newest.key.split('/').map(encodeURIComponent).join('/') : ''}?session=${encodeURIComponent(session)}`
+  const target = key ?? (await newestRecording($))?.key
+  const url = `${PUBLIC}/${target ? target.split('/').map(encodeURIComponent).join('/') : ''}?session=${encodeURIComponent(session)}`
   if (!(await openInBrowser($, url))) $.ui.toast(await msg($, 'toast.openByHand', { url }))
+}
+
+// ---------- the browser host ----------
+async function hostSpec($: EngineInterface): Promise<HostSpec> {
+  return { home: (await shellEnv($)).home, session: sessionId, priorIds, project, pluginRoot: $.plugin.root }
+}
+
+// The session title, from the transcript's latest custom-title line (not a
+// documented format: no title when it can't be read).
+async function sessionTitle($: EngineInterface): Promise<string | null> {
+  if (!transcriptPath) return null
+  try {
+    const r = await $.process.run(['grep', '-o', '"customTitle":"[^"]*"', transcriptPath], { timeoutMs: 3000 })
+    const last = r.stdout.trim().split('\n').at(-1)
+    return last ? ((JSON.parse(`{${last}}`) as { customTitle?: string }).customTitle ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+// The desktop app forks a new session id on a rewind and lists the earlier
+// ones in its own session record; recordings keep going to the first folder.
+async function findPriorIds($: EngineInterface): Promise<string[]> {
+  const { home } = await shellEnv($)
+  const dir = `${home}/Library/Application Support/Claude/claude-code-sessions`
+  try {
+    if (!(await $.fs.exists(dir))) return []
+    const r = await $.process.run(['grep', '-rl', '--include=local_*.json', '--', sessionId, dir], { timeoutMs: 5000 })
+    for (const file of r.stdout.trim().split('\n').filter(Boolean)) {
+      const record = JSON.parse(await $.fs.read(file)) as { cliSessionId?: string; priorCliSessionIds?: unknown }
+      if (record.cliSessionId === sessionId && Array.isArray(record.priorCliSessionIds)) {
+        return record.priorCliSessionIds.filter((x): x is string => typeof x === 'string' && x !== sessionId)
+      }
+    }
+  } catch {}
+  return []
+}
+
+// Keeps the band's "recording" line current while a recording is open.
+async function setLive($: EngineInterface, live: DashcamLiveRecording) {
+  await update($, liveAtom, () => (live ? { ...live, updatedAt: Date.now() } : null))
+  if (live && !liveTimer) {
+    liveTimer = $.clock.every(1000, () => {
+      void liveStatus($).then(next => {
+        if (next === undefined) return
+        void setLive($, next)
+      })
+    })
+  } else if (!live && liveTimer) {
+    liveTimer.cancel()
+    liveTimer = null
+  }
+}
+
+async function setOff($: EngineInterface, isOff: boolean) {
+  await update($, isOffAtom, () => isOff)
+  $.ui.invalidate('tool.offer')
+  if (isOff) {
+    await setLive($, null)
+    await shutdownHost($, (await shellEnv($)).home, sessionId)
+  }
+}
+
+// A request ended: close its open scenario, update the band, open the player
+// when the settings ask for it.
+async function finishRequest($: EngineInterface) {
+  const ended = await endRequest($, (await shellEnv($)).home, sessionId, currentRequest).catch(() => null)
+  if (!ended) return
+  await setLive($, null)
+  if (ended.summary) await update($, summaryAtom, () => ended.summary)
+  const made = ended.made
+  if (!made.length) return
+  const when = (await readSettings($))['after.openPlayer'] ?? 'problems'
+  const hasProblems = made.some((m: Made) => m.result === 'fail' || m.errors.length > 0 || m.failed.length > 0)
+  if (when === 'always' || (when === 'problems' && hasProblems)) {
+    const pick = made.find((m: Made) => m.result === 'fail') ?? made.find((m: Made) => m.errors.length || m.failed.length) ?? made.at(-1)
+    await openPlayer($, pick?.key)
+  }
 }
 
 // ---------- hooks ----------
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     project = e.cwd
+    sessionId = await $.session.id()
+    transcriptPath = (await $.session.info()).transcriptPath ?? ''
     await lang($, true)
+    // The tools first, so the first prompt has them.
+    for (const tool of TOOLS) {
+      await $.tool.register({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        isDeferred: false,
+        searchHint: 'dashcam browser test record',
+        title: `dashcam ${tool.name.replace('_', ' ')}`,
+        ...(tool.isReadOnly ? { isReadOnly: true as const } : {}),
+      })
+    }
+    priorIds = await findPriorIds($)
+    // Check in with the browser host while loaded; it exits on its own if the check-ins stop.
+    $.clock.every(30_000, () => void heartbeat($))
     await update($, summaryAtom, () => null)
     await update($, liveAtom, () => null)
     void scanSummary($, await $.session.id()).then(summary => update($, summaryAtom, () => summary))
@@ -317,11 +434,11 @@ export const register: Register = on => {
   on('command.run', { command: 'dashcam' }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
     if (arg === 'off') {
-      await update($, isOffAtom, () => true)
+      await setOff($, true)
       return { text: await msg($, 'command.off') }
     }
     if (arg === '' || arg === 'on') {
-      await update($, isOffAtom, () => false)
+      await setOff($, false)
       return { text: await msg($, 'command.on') }
     }
     if (arg === 'pause') {
@@ -333,6 +450,105 @@ export const register: Register = on => {
       return { text: await msg($, 'command.resumed') }
     }
     return { text: await msg($, 'command.unknown', { arg }) }
+  })
+
+  // ---------- the tools ----------
+  // Off takes the tools away: not listed, and a call is refused.
+  on('tool.offer', async ($, e, next) => {
+    if (!e.tool.startsWith(TOOL_PREFIX)) return next(e)
+    return { isOffered: !(await read($, isOffAtom)) }
+  })
+
+  // The dashcam browser has its own profile, none of the person's sign-ins,
+  // so its tools run without a permission prompt (docs: "No permission prompts").
+  on('tool.check', async ($, e, next) => {
+    if (!e.tool.startsWith(TOOL_PREFIX)) return next(e)
+    return { decision: 'allow', reason: 'dashcam browser tool' }
+  })
+
+  for (const tool of TOOLS) {
+    // The registered tools aren't in the engine's typed tool list, so the
+    // matcher is cast; the hook reads `e` as plain data.
+    const matcher = { tool: `${TOOL_PREFIX}${tool.name}` } as unknown as { tool: 'Read' }
+    on('tool.run', matcher, async ($, e) => {
+      const { tool: _name, tool_use_id: _id, agentId: _agent, consent: _consent, requestMeta: _meta, ...args } = e as unknown as Record<string, unknown>
+      turnFlags.usedDashcam = true
+      try {
+        const answer = await callTool($, await hostSpec($), {
+          tool: tool.name,
+          args,
+          request: currentRequest,
+          title: await sessionTitle($),
+          paused: await read($, isPausedAtom),
+        })
+        await setLive($, answer.live)
+        if (answer.notice) $.ui.toast(answer.notice.path)
+        if (answer.error) return { deny: answer.error }
+        const content: { type: string; [k: string]: unknown }[] = [{ type: 'text', text: answer.text ?? '' }]
+        if (answer.image) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: answer.image } })
+        return { result: { text: answer.text ?? '' }, content }
+      } catch (err) {
+        return { deny: String((err as Error)?.message ?? err) }
+      }
+    })
+  }
+
+  // ---------- the request ----------
+  // The guide, as a system prompt section while dashcam is on.
+  on('prompt.compose', async ($, e, next) => {
+    const composed = await next(e)
+    if (await read($, isOffAtom)) return composed
+    const isStanding = (await readSettings($))['recording.trigger'] === 'ui-changes'
+    return { sections: [...composed.sections, { id: 'dashcam:guide', text: guide(isStanding), scope: 'session' as const }] }
+  })
+
+  // A prompt that names dashcam gets a note the person doesn't see; the text is unchanged.
+  on('prompt.submit', async ($, e, next) => {
+    if (e.command || !KEYWORD.test(e.text) || (await read($, isOffAtom))) return next(e)
+    return next({ ...e, context: [...(e.context ?? []), KEYWORD_NOTE] })
+  })
+
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      currentRequest = { id: e.turnId, text: e.text }
+      turnFlags = { usedDashcam: false, changedUi: false, isNudge: e.text === NUDGE }
+    }
+    return next(e)
+  })
+
+  // Notes UI file changes, for the "Test UI changes automatically" safety net.
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+    if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(e.tool) && !('deny' in result && result.deny)) {
+      const path = String((e as Record<string, unknown>).file_path ?? (e as Record<string, unknown>).notebook_path ?? '')
+      if (UI_FILE.test(path)) turnFlags.changedUi = true
+    }
+    return result
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+    if (e.agentId !== undefined || e.turnId !== currentRequest.id) return done
+    if (turnFlags.usedDashcam) await finishRequest($)
+    // The safety net: asked once, never for its own follow-up.
+    const settings = await readSettings($)
+    const flags = turnFlags
+    if (
+      settings['recording.trigger'] === 'ui-changes' &&
+      flags.changedUi &&
+      !flags.usedDashcam &&
+      !flags.isNudge &&
+      !e.isAborted &&
+      !(await read($, isOffAtom))
+    ) {
+      void $.prompt.submit({ text: NUDGE })
+    }
+    return done
+  })
+
+  on('session.end', async ($, e, next) => {
+    await shutdownHost($, (await shellEnv($)).home, sessionId).catch(() => {})
+    return next(e)
   })
 
   // The dashcam band above the prompt.
@@ -402,7 +618,7 @@ export const register: Register = on => {
         <Button
           key="off"
           onPress={async () => {
-            await update($, isOffAtom, () => true)
+            await setOff($, true)
             $.ui.toast(m('command.off'))
           }}
         >

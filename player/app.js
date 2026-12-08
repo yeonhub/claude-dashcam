@@ -154,15 +154,21 @@ function normalize(s) {
   s.pageTimings ??= []
   const items = []
   for (const a of s.actions) {
-    const what = a.label ? `"${a.label}"` : a.kind === 'goto' || a.kind === 'waitForURL' ? pathOf(a.url) : a.selector
+    const what = a.label ? `"${a.label}"` : a.kind === 'goto' || a.kind === 'waitForURL' ? pathOf(a.url) : (a.selector ?? a.text ?? '')
+    const extra = a.kind === 'fill' || a.kind === 'select' ? `  =  ${a.value}` : a.kind === 'press' && a.key ? `  ${a.key}` : ''
     items.push({
       kind: 'action', id: a.id, t: a.t, end: a.end, ref: a, bad: !a.ok,
       icon: '•', cls: 'k-action',
-      label: `${a.kind} ${what ?? ''}${a.kind === 'fill' ? `  =  ${a.value}` : ''}`,
+      label: `${a.kind} ${what ?? ''}${extra}`,
       side: a.end != null ? fmtMs((a.end - a.t) * 1000) : '',
     })
   }
-  for (const v of s.navigations) items.push({ kind: 'nav', id: v.id, t: v.t, ref: v, icon: '↪', cls: 'k-nav', label: t('timeline.navigated', { path: pathOf(v.url) }), side: '' })
+  for (const v of s.navigations) items.push({ kind: 'nav', id: v.id, t: v.t, ref: v, icon: '↪', cls: 'k-nav', label: t('timeline.navigated', { path: pathOf(v.url) }), side: v.tab > 1 ? t('timeline.tabNumber', { n: v.tab }) : '' })
+  // The video follows the active tab; each switch is marked.
+  for (const [i, l] of (s.lifecycle ?? []).entries()) {
+    if (l.event !== 'tab') continue
+    items.push({ kind: 'nav', id: `tab${i}`, t: l.t, ref: l, icon: '⧉', cls: 'k-nav', label: t('timeline.tab', { n: l.tab, path: pathOf(l.url) }), side: '' })
+  }
   for (const n of s.network) {
     items.push({
       kind: 'net', id: n.id, t: n.t, end: endOf(n), ref: n, bad: isBadNet(n), icon: '⇄', cls: 'k-net',
@@ -1477,8 +1483,13 @@ async function loadRecording(key, { t: at, tab, sel } = {}) {
   state.sel = {}
   state.snapshotPin = null
   els.recSelect.value = key
-  els.videoEmpty.hidden = true
-  els.video.src = `/rec/${keyPath(key)}/${state.s.video?.file ?? 'video.mp4'}`
+  // A recording made with video turned off has none: the timeline still works.
+  els.videoEmpty.hidden = Boolean(state.s.video)
+  if (state.s.video) els.video.src = `/rec/${keyPath(key)}/${state.s.video.file ?? 'video.mp4'}`
+  else {
+    els.video.removeAttribute('src')
+    els.video.load()
+  }
   showConvertButton()
   document.title = `${state.s.title} · dashcam`
   renderChips()
@@ -1487,7 +1498,13 @@ async function loadRecording(key, { t: at, tab, sel } = {}) {
   if (sel) state.sel[state.tab] = sel
   renderTabs()
   renderTab()
-  await new Promise(r => (els.video.readyState >= 1 ? r() : els.video.addEventListener('loadedmetadata', r, { once: true })))
+  if (state.s.video) {
+    await new Promise(r => {
+      if (els.video.readyState >= 1) return r()
+      els.video.addEventListener('loadedmetadata', r, { once: true })
+      els.video.addEventListener('error', r, { once: true })
+    })
+  }
   seek(at ?? 0)
 }
 // Fills the recording dropdown, grouped by session like the folders on disk:

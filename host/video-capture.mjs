@@ -6,8 +6,9 @@
 //
 // - Frames come from the DevTools screencast (JPEG, sent only when the page
 //   changes, each acknowledged so the next one is sent).
-// - A helper page in its own browser context draws each frame on a canvas and
-//   records the canvas with MediaRecorder. Chrome and Edge encode H.264 into
+// - A helper page draws each frame on a canvas and records the canvas with
+//   MediaRecorder. It lives in a browser of its own (headless), so it never
+//   shows as a tab or window next to the page under test. Chrome and Edge encode H.264 into
 //   MP4. Where MP4 isn't available (Chromium), it falls back to WebM.
 // - The encoder makes a keyframe every second and the recorder is asked for
 //   its data every second. Chrome's MP4 is fragmented at keyframes, and each
@@ -16,6 +17,8 @@
 //   the keyframe interval a still page wrote nothing in 7 s.)
 // - Frames reach the canvas a little after the page drew them. That lag is
 //   measured per frame and reported, so the recording can set its video offset.
+// - The captured page can change mid-video (`switchPage`): a new tab or popup
+//   takes over the screencast, so the video follows the active tab.
 import { open } from 'node:fs/promises'
 
 const MIME_TYPES = [
@@ -24,6 +27,8 @@ const MIME_TYPES = [
   ['video/webm;codecs=vp9', 'webm'],
   ['video/webm', 'webm'],
 ]
+// The order to try them in: the preferred format first, the other as a fallback.
+const mimeTypesFor = prefer => [...MIME_TYPES.filter(([, f]) => f === prefer), ...MIME_TYPES.filter(([, f]) => f !== prefer)]
 
 const HELPER_HTML = `<!doctype html><title>dashcam capture</title><canvas id="c"></canvas><script>
 const canvas = document.getElementById('c')
@@ -91,8 +96,9 @@ window.dashcam = {
 }
 </script>`
 
-export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3_000_000, holdEveryMs = 250 }) {
-  const helperContext = await browser.newContext({ viewport: { width: 320, height: 200 } })
+// `helperBrowser` hosts the encoder page; `page` is the page to film first.
+export async function startVideoCapture({ helperBrowser, page, size, bitsPerSecond = 3_000_000, holdEveryMs = 250 }) {
+  const helperContext = await helperBrowser.newContext({ viewport: { width: 320, height: 200 } })
   const helper = await helperContext.newPage()
   let file = null
   let writes = Promise.resolve()
@@ -103,13 +109,14 @@ export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3
   })
   await helper.setContent(HELPER_HTML)
 
-  const cdp = await page.context().newCDPSession(page)
+  let cdp = null
   let latestFrame = null
   let drawing = Promise.resolve()
   let segment = null
 
-  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+  const onFrame = (session, { data, metadata, sessionId }) => {
+    session.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+    if (session !== cdp) return
     latestFrame = data
     drawing = drawing.then(async () => {
       const drawnAt = await helper.evaluate(b64 => window.dashcam.draw(b64), data).catch(() => null)
@@ -118,8 +125,20 @@ export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3
         segment.lags.push(drawnAt - metadata.timestamp * 1000)
       }
     })
-  })
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: size.width, maxHeight: size.height, everyNthFrame: 1 })
+  }
+  // Films `target` from now on; the previous page's screencast stops.
+  const film = async target => {
+    const previous = cdp
+    const session = await target.context().newCDPSession(target)
+    session.on('Page.screencastFrame', frame => onFrame(session, frame))
+    cdp = session
+    if (previous) {
+      await previous.send('Page.stopScreencast').catch(() => {})
+      await previous.detach().catch(() => {})
+    }
+    await session.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: size.width, maxHeight: size.height, everyNthFrame: 1 })
+  }
+  await film(page)
 
   // A still page sends no frames; repeating the last one keeps the video's
   // length true to the wall clock.
@@ -132,8 +151,10 @@ export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3
   }, 1000)
 
   return {
+    switchPage: film,
     // Starts a new video file. `startedAt` is the wall time of its first frame.
-    async startSegment(path) {
+    // `prefer` is 'mp4' or 'webm'; the other is used where it isn't available.
+    async startSegment(path, { prefer = 'mp4' } = {}) {
       if (segment) throw new Error('a segment is already recording')
       await drawing
       if (latestFrame) await helper.evaluate(b64 => window.dashcam.draw(b64), latestFrame)
@@ -141,7 +162,7 @@ export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3
       segment = { path, frames: 0, lags: [] }
       const { mimeType, startedAt } = await helper.evaluate(
         ([types, bps]) => window.dashcam.start(types, bps),
-        [MIME_TYPES.map(([t]) => t), bitsPerSecond],
+        [mimeTypesFor(prefer).map(([t]) => t), bitsPerSecond],
       )
       segment.mimeType = mimeType
       segment.format = MIME_TYPES.find(([t]) => t === mimeType)[1]
@@ -173,7 +194,7 @@ export async function startVideoCapture({ browser, page, size, bitsPerSecond = 3
     async close() {
       clearInterval(holder)
       clearInterval(flusher)
-      await cdp.send('Page.stopScreencast').catch(() => {})
+      await cdp?.send('Page.stopScreencast').catch(() => {})
       await helperContext.close().catch(() => {})
     },
   }

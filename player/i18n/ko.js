@@ -81,6 +81,8 @@ export default {
   'timeline.note': '이벤트 {n}개 · {duration}',
   'timeline.empty': '일치하는 이벤트가 없어요.',
   'timeline.navigated': '{path}(으)로 이동',
+  'timeline.tab': '탭 {n}(으)로 전환: {path}',
+  'timeline.tabNumber': '탭 {n}',
 
   // Console
   'console.search': '콘솔 필터',
@@ -316,6 +318,8 @@ export default {
   'settings.browser.show.help': '보이게 하면 Claude가 클릭하고 입력하는 걸 볼 수 있어요. 백그라운드로 하면 창이 뜨지 않아요. 녹화 결과는 같아요.',
   'settings.browser.show.option.window': 'Claude가 작업할 때 보이기',
   'settings.browser.show.option.background': '백그라운드에서 실행',
+  'settings.browser.viewport.label': '페이지 크기',
+  'settings.browser.viewport.help': 'dashcam 브라우저의 페이지 영역 크기이자 영상 크기예요. 다음에 브라우저가 열릴 때 적용돼요.',
   'settings.after.openPlayer.label': '녹화가 끝나면 플레이어 열기',
   'settings.after.openPlayer.option.always': '항상',
   'settings.after.openPlayer.option.problems': '문제가 있을 때만',

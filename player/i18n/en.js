@@ -85,6 +85,8 @@ export default {
   'timeline.note': '{n} events · {duration}',
   'timeline.empty': 'No events match.',
   'timeline.navigated': 'navigated to {path}',
+  'timeline.tab': 'switched to tab {n}: {path}',
+  'timeline.tabNumber': 'tab {n}',
 
   // Console
   'console.search': 'Filter console',

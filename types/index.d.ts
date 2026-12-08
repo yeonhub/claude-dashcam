@@ -24,6 +24,8 @@ export type DashcamLiveRecording = {
   clicks: number
   requests: number
   errors: number
+  // When the band last heard from the recorder; changes redraw the band.
+  updatedAt?: number
 } | null
 
 declare module 'claude-code' {

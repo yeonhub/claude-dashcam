@@ -8,7 +8,7 @@
 
 dashcam is a [Claude Code](https://claude.com/claude-code) mod. Ask Claude to test something in the browser "with dashcam", and dashcam records the run: video, actions, console, network, DOM and storage. You replay it in a DevTools-style web player and click any event to jump the video to that moment.
 
-> **Status: early.** The player, the band above the prompt and the settings work today, on the sample recordings in `samples/`. Recording Claude's own browser work is the next step. Its design is settled in [docs/recording-policy.md](docs/recording-policy.md).
+> **Status: early.** Recording works end to end: ask Claude to test something with dashcam, and each scenario lands in `.dashcam/recordings/` and in the player. Not done yet: the session list page, retention cleanup and Windows support for the browser host. The design is in [docs/recording-policy.md](docs/recording-policy.md).
 
 ## How it works
 
@@ -35,7 +35,8 @@ The full rules are in [docs/recording-policy.md](docs/recording-policy.md): when
 
 - **Claude Code** with mods: the CLI, the desktop app (local sessions) or an IDE extension (VS Code, Cursor, Windsurf). Cloud sessions and headless runs are not supported.
 - **Node.js 18 or later**, for the local player server.
-- **Google Chrome or Microsoft Edge**, for the player window and, soon, the dashcam browser. Without either, the player opens in your default browser.
+- **Google Chrome or Microsoft Edge**, for the dashcam browser and the player window. Without either, dashcam can't record, and the player opens in your default browser.
+- **macOS** for now. The browser host's paths and the band's language detection are not ready for Windows yet.
 
 ## Try it
 
@@ -46,7 +47,9 @@ git clone https://github.com/yeonhub/claude-dashcam
 claude --plugin-dir ./claude-dashcam
 ```
 
-Then, in that session:
+Then, in that session, ask for a test, for example *"Test the sign-in page with dashcam: the test account, then a wrong password"*. Claude uses the dashcam tools (`mcp__dashcam__*`): it opens the dashcam browser, records one scenario per flow and reports each result. The tools never ask for permission, since the dashcam browser has none of your sign-ins.
+
+Also in the session:
 
 - **The band above the prompt** shows dashcam's state, with three buttons. The state is one of:
   - *Ready*: how to start a recording, or, once there are some, the last recording with its result and how many failed.
@@ -124,14 +127,17 @@ Recordings are grouped by Claude session, one folder each:
 
 ```
 .claude-plugin/plugin.json   Mod manifest
-hooks/register.tsx           The band, the /dashcam command, starting the player server and opening its window
+hooks/register.tsx           The band, the /dashcam command, the tools' hooks, the request flow, starting the player server and opening its window
+hooks/tools.ts, guide.ts     The dashcam tools Claude calls, and the guide and notes it is given
+hooks/host.ts                Finds or starts the session's browser host and calls it
+host/                        The browser host (one per session, detached): drives Chrome or Edge with playwright-core (vendored in host/vendor/) and records each scenario
 hooks/messages.ts            The band's text in each UI language
 types/index.d.ts             Per-session state contract ($.state)
 server/server.mjs            Local player server (127.0.0.1, no dependencies): serves the player, recordings and settings
 player/                      Web player (no build step, ES modules), with its language packs in player/i18n/
 docs/recording-policy.md     What is recorded, when, and where it is stored
 dev/test-app/                The app the samples are recorded from (development only): a playground of buttons, plus Tern Notes, a sign-in flow with planted bugs
-dev/record/                  The recorder (installed Chrome, DevTools screencast to MP4) and the scripts that record the test app into samples/ (development only)
+dev/record/                  Scripts that record the test app into samples/ with the same capture as the host (development only)
 samples/                     Sample recordings shown by the player: two sessions, four recordings
 ```
 

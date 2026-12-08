@@ -101,6 +101,21 @@ export const SETTINGS = [
     live: false,
   },
   {
+    key: 'browser.viewport',
+    category: 'recording',
+    label: 'Page size',
+    help: 'The size of the page area in the dashcam browser, which is also the video size. Takes effect the next time the browser opens.',
+    type: 'choice',
+    options: [
+      { value: '1024x768', label: '1024 × 768' },
+      { value: '1280x800', label: '1280 × 800' },
+      { value: '1440x900', label: '1440 × 900' },
+      { value: '1920x1080', label: '1920 × 1080' },
+    ],
+    default: '1280x800',
+    live: false,
+  },
+  {
     key: 'after.openPlayer',
     category: 'after',
     label: 'Open the player when a recording ends',

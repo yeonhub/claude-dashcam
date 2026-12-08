@@ -30,6 +30,7 @@ import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
 import { CATEGORIES, DEFAULTS, normalize } from '../player/settings-schema.js'
+import { addProject, readProjects } from './projects.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -92,45 +93,6 @@ const subfolders = async dir =>
     .filter(d => d.isDirectory() && isSafeName(d.name))
     .map(d => d.name)
     .sort()
-// ~/.dashcam/projects.json: { version: 1, projects: [{ path, folders: [<recordings folder>], addedAt }] }.
-// Projects keep the order they were added in, so a root's number, and the
-// keys that use it, stay the same while the list grows.
-const PROJECTS_FILE = join(DASHCAM_HOME, 'projects.json')
-async function readProjects() {
-  try {
-    const data = JSON.parse(await readFile(PROJECTS_FILE, 'utf8'))
-    return Array.isArray(data?.projects)
-      ? data.projects.filter(p => typeof p?.path === 'string' && Array.isArray(p.folders)).map(p => ({ ...p, folders: p.folders.filter(f => typeof f === 'string') }))
-      : []
-  } catch {
-    return []
-  }
-}
-// Adds a project and one of its recordings folders. Folders that are gone
-// are dropped on the way, and then projects left with none; the folder being
-// added stays even before it exists (the session hasn't recorded yet).
-let projectsWrite = Promise.resolve()
-function addProject(project, folder) {
-  const run = async () => {
-    const exists = path => stat(path).then(s => s.isDirectory(), () => false)
-    const projects = []
-    for (const p of await readProjects()) {
-      const keep = []
-      for (const f of p.folders) if ((p.path === project && f === folder) || (await exists(f))) keep.push(f)
-      if (keep.length || p.path === project) projects.push({ ...p, folders: keep })
-    }
-    let entry = projects.find(p => p.path === project)
-    if (!entry) projects.push((entry = { path: project, folders: [], addedAt: Date.now() }))
-    if (!entry.folders.includes(folder)) entry.folders.push(folder)
-    await mkdir(DASHCAM_HOME, { recursive: true })
-    const tmp = `${PROJECTS_FILE}.${process.pid}.tmp`
-    await writeFile(tmp, JSON.stringify({ version: 1, projects }, null, 2) + '\n')
-    await rename(tmp, PROJECTS_FILE)
-  }
-  // One write at a time; a failed write doesn't block the next.
-  projectsWrite = projectsWrite.then(run, run)
-  return projectsWrite
-}
 // Every root to list, as { folder, project }: registered projects' folders
 // first, then the --dir ones (project null).
 async function roots() {

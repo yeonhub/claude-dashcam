@@ -8,7 +8,7 @@
 
 dashcam은 [Claude Code](https://claude.com/claude-code) mod입니다. Claude에게 "대시캠으로" 브라우저에서 테스트해 달라고 하면 그 과정을 녹화합니다. 영상, 동작, 콘솔, 네트워크, DOM, 스토리지가 모두 담깁니다. 녹화는 DevTools 스타일의 웹 플레이어에서 다시 보고, 이벤트를 누르면 영상이 그 순간으로 이동합니다.
 
-> **상태: 초기 단계.** 플레이어, 입력창 위 밴드, 설정은 지금 `samples/`의 샘플 녹화로 동작합니다. Claude의 브라우저 작업을 실제로 녹화하는 기능은 다음 단계이고, 설계는 [docs/recording-policy.md](docs/recording-policy.md)(영어)에 정리되어 있습니다.
+> **상태: 초기 단계.** 녹화가 처음부터 끝까지 동작합니다. Claude에게 대시캠으로 테스트해 달라고 하면 시나리오마다 `.dashcam/recordings/`와 플레이어에 쌓입니다. 아직 안 된 것: 세션 목록 페이지, 보관 기간 정리, 브라우저 호스트의 Windows 지원. 설계는 [docs/recording-policy.md](docs/recording-policy.md)(영어)에 있습니다.
 
 ## 동작 방식
 
@@ -35,7 +35,8 @@ dashcam을 언제 쓰는지, 무엇을 남기는지, 폴더 이름, 보관 기�
 
 - **Claude Code**: mod를 지원하는 CLI, 데스크톱 앱(로컬 세션), IDE 확장(VS Code, Cursor, Windsurf). 클라우드 세션과 헤드리스 실행은 지원하지 않습니다.
 - **Node.js 18 이상**: 로컬 플레이어 서버에 필요합니다.
-- **Google Chrome 또는 Microsoft Edge**: 플레이어 창과, 곧 추가될 dashcam 브라우저에 쓰입니다. 둘 다 없으면 플레이어는 기본 브라우저에서 열립니다.
+- **Google Chrome 또는 Microsoft Edge**: dashcam 브라우저와 플레이어 창에 쓰입니다. 둘 다 없으면 녹화할 수 없고, 플레이어는 기본 브라우저에서 열립니다.
+- **macOS**: 지금은 macOS만 됩니다. 브라우저 호스트의 경로와 밴드의 언어 감지가 아직 Windows를 지원하지 않습니다.
 
 ## 사용해 보기
 
@@ -46,7 +47,9 @@ git clone https://github.com/yeonhub/claude-dashcam
 claude --plugin-dir ./claude-dashcam
 ```
 
-그 세션에서는 다음을 쓸 수 있습니다.
+그 세션에서 테스트를 요청하면 됩니다. 예: *"대시캠으로 로그인 페이지 테스트해봐. 테스트 계정으로 한 번, 틀린 비밀번호로 한 번"*. Claude는 dashcam 도구(`mcp__dashcam__*`)로 dashcam 브라우저를 열고, 흐름마다 시나리오 하나씩 녹화하고, 각 결과를 알려줍니다. dashcam 브라우저에는 내 로그인 정보가 없어서 도구는 권한을 묻지 않습니다.
+
+그 밖에 세션에서 쓸 수 있는 것:
 
 - **입력창 위 밴드**는 dashcam 상태와 버튼 세 개를 보여줍니다. 상태는 다음 중 하나입니다.
   - *대기 중*: 녹화를 시작하는 방법을 보여줍니다. 녹화가 생기면 마지막 녹화와 결과, 실패 개수를 보여줍니다.
@@ -124,14 +127,17 @@ claude --plugin-dir ./claude-dashcam
 
 ```
 .claude-plugin/plugin.json   mod 매니페스트
-hooks/register.tsx           밴드, /dashcam 명령어, 플레이어 서버 시작과 창 열기
+hooks/register.tsx           밴드, /dashcam 명령어, 도구 훅, 요청 흐름, 플레이어 서버 시작과 창 열기
+hooks/tools.ts, guide.ts     Claude가 쓰는 dashcam 도구, Claude에게 주는 가이드와 메모
+hooks/host.ts                세션의 브라우저 호스트를 찾거나 시작하고 호출
+host/                        브라우저 호스트 (세션당 하나, 분리 실행): playwright-core(host/vendor/에 포함)로 Chrome이나 Edge를 움직이고 시나리오마다 녹화
 hooks/messages.ts            밴드 문구 (UI 언어별)
 types/index.d.ts             세션 상태 계약 ($.state)
 server/server.mjs            로컬 플레이어 서버 (127.0.0.1, 의존성 없음): 플레이어, 녹화, 설정 제공
 player/                      웹 플레이어 (빌드 없음, ES 모듈). 언어팩은 player/i18n/
 docs/recording-policy.md     무엇을, 언제 녹화하고 어디에 저장하는지
 dev/test-app/                샘플을 녹화하는 테스트 앱 (개발용): 버튼 놀이터와, 버그를 심은 로그인 흐름 Tern Notes
-dev/record/                  녹화기(설치된 Chrome, DevTools 스크린캐스트 → MP4)와 테스트 앱을 녹화해 samples/에 저장하는 스크립트 (개발용)
+dev/record/                  호스트와 같은 캡처로 테스트 앱을 녹화해 samples/에 저장하는 스크립트 (개발용)
 samples/                     플레이어가 보여주는 샘플 녹화: 세션 2개, 녹화 4개
 ```
 
