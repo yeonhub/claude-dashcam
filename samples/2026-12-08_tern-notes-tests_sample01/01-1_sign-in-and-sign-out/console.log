@@ -1,0 +1,5 @@
+# Sign in and sign out
+# console of 01-1_sign-in-and-sign-out, times in seconds since the video started
+[   1.439] info    [auth] logged in as Yeon  (http://127.0.0.1:5175/notes/app.js:61)
+[   1.501] debug   [posts] loaded post 42 with 2 comments  (http://127.0.0.1:5175/notes/app.js:74)
+[   2.420] info    [auth] logged out  (http://127.0.0.1:5175/notes/app.js:22)

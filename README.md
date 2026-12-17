@@ -1,81 +1,165 @@
+<p align="right"><b>English</b> · <a href="README.ko.md">🇰🇷 한국어</a></p>
+
 <img src="player/icon-512.png" width="96" alt="dashcam icon: a play button above a scrubber with a red marker" />
 
 # dashcam
 
 > A dashcam for your agent's browser runs. Watch the replay with every action, console log and network request on one timeline.
 
-Claude Code mod. 에이전트에게 브라우저 작업(예: "로그인하고 댓글 달아봐")을 시키면, 그 한 사이클을 영상, 동작, 콘솔, 네트워크로 녹화해서 DevTools 스타일의 웹 플레이어에서 재생한다. Claude Code 패널에서 플레이어를 조작한다.
+dashcam is a [Claude Code](https://claude.com/claude-code) mod. Ask Claude to test something in the browser "with dashcam", and dashcam records the run: video, actions, console, network, DOM and storage. You replay it in a DevTools-style web player and click any event to jump the video to that moment.
 
-- 레포: `claude-dashcam`
-- mod 이름 / 명령어: `dashcam` → `/dashcam`
+> **Status: early.** Recording works end to end: ask Claude to test something with dashcam, and each scenario lands in `.dashcam/recordings/` and in the player. Not done yet: the session list page, retention cleanup and Windows support for the browser host. The design is in [docs/recording-policy.md](docs/recording-policy.md).
 
-## 구성
+## How it works
 
 ```
-.claude-plugin/plugin.json   mod 매니페스트
-hooks/register.tsx           입력창 위 띠: [Player]로 플레이어 열기, [Off]로 이 세션에서 끄기
-types/index.d.ts             세션 상태 계약 ($.state)
-server/server.mjs            로컬 플레이어 서버 (127.0.0.1, 의존성 없음): 플레이어/녹화 서빙, 패널 <-> 플레이어 중계
-player/                      웹 플레이어 (빌드 없음, ES 모듈)
-recorder/                    녹화기 (Playwright). 개발용, mod에는 포함되지 않음
-examples/demo-app/           버그를 심은 데모 앱 ("로그인 후 댓글 추가" → 500 + TypeError)
-examples/playground/         테스트 놀이터: 버튼 하나당 기능 하나 (콘솔, 에러, 네트워크 결과별, 스토리지, DOM, 이동, 성능)
-samples/                     녹화 샘플: login-comment (데모 앱), playground-tour (놀이터 한 바퀴)
+You: "Add a comment feature, then test it with dashcam"
+        │
+        ▼
+Claude ── dashcam browser tools ──▶ dashcam browser (Chrome or Edge, its own profile)
+        │                                   │
+        │                           recorded per scenario
+        ▼                                   ▼
+"Tested 2 scenarios: 1 passed,      .dashcam/recordings/<session>/<recording>/
+ 1 failed (500 on POST /comments)"   video.mp4, recording.json, console.log, network.har
 ```
 
-## 녹화 형식 (session.json v1)
+- **You decide what is recorded.** Ask for dashcam in plain words ("with dashcam", "test it with dashcam"). Or turn on *Also test UI changes automatically* in the settings, and Claude tests its own UI changes. Work in other browser tools is never recorded.
+- **One scenario, one recording.** "Sign in and out, then try a wrong password" gives two recordings, each with Claude's pass or fail result.
+- **Your browser stays yours.** dashcam drives its own Chrome or Edge window, with a separate profile. Your tabs, sign-ins and extensions are never touched.
+- **Files you can open yourself.** Recordings live in the project, one folder per Claude session. The folder holds the video, plus a console log, a HAR file and a step list, readable without dashcam. The `.dashcam/` folder ignores itself in git.
 
-모든 항목에 `t`(영상 시작 후 초)가 있다.
+The full rules are in [docs/recording-policy.md](docs/recording-policy.md): when dashcam is used, what is kept, folder names, retention and settings.
 
-| 키 | 내용 |
-|---|---|
-| `env` | 뷰포트, User-Agent, 브라우저 버전, 플랫폼 |
-| `actions` | goto, click, fill(비밀값 마스킹), press, waitForURL: 셀렉터, 시작/끝, 성공 여부 |
-| `console` | 레벨, 텍스트, 소스 위치, 인자 |
-| `errors` | 잡히지 않은 에러: 이름, 메시지, 스택 |
-| `network` | 메서드, URL, 상태, 헤더(요청/응답), 요청 본문, 응답 본문(텍스트, 100KB까지), 타이밍, 크기, 원격 주소, 실패 사유 |
-| `navigations`, `lifecycle` | 페이지 이동, DOMContentLoaded, load |
-| `snapshots` | 동작마다: DOM(HTML), localStorage, sessionStorage, 쿠키 |
-| `metrics` | 약 250ms마다: JS 힙, DOM 노드, 리스너, 레이아웃 수 |
-| `pageTimings` | 페이지 로드마다 Navigation Timing, paint |
+## Requirements
 
-## 웹 플레이어
+- **Claude Code** with mods: the CLI, the desktop app (local sessions) or an IDE extension (VS Code, Cursor, Windsurf). Cloud sessions and headless runs are not supported.
+- **Node.js 18 or later**, for the local player server.
+- **Google Chrome or Microsoft Edge**, for the dashcam browser and the player window. Without either, dashcam can't record, and the player opens in your default browser.
+- **macOS** for now. The browser host's paths and the band's language detection are not ready for Windows yet.
 
-- 영상 + 레인별 마커 스크러버(동작, 네트워크, 콘솔, 페이지), 드래그/클릭으로 이동
-- "At t" 카드: 그 순간의 페이지, 진행 중인 동작, 진행 중인 요청, 직전 로그, 문제
-- 탭: Timeline, Console, Network, Actions, Elements(그 시점 DOM), Application(그 시점 스토리지/쿠키 + 이전 대비 변화), Performance(차트 + 페이지 로드 타이밍), Environment
-- Network 상세: Headers, Payload, Preview(JSON 트리), Response, Timing. cURL / fetch / Claude용 요약 복사
-- 시간 동기화: 이후 줄은 흐리게, 현재 줄 강조, 자동 스크롤, 클릭하면 이동
-- 단축키: Space, ← →, , ., J/K, E, 1–8, /, F, Esc
-- 주소로 특정 녹화/시점/항목 열기: `http://dashcam.localhost:47121/login-comment?t=4.30&tab=network&sel=n29`
+## Try it
 
-## 개발
+dashcam isn't published yet. To load it from a clone:
 
 ```bash
-# 샘플 다시 녹화 (recorder/ 에서 한 번 npm install)
-node recorder/record-demo.mjs
-node recorder/record-playground.mjs
-
-# 놀이터를 직접 띄워서 눌러보기
-node examples/playground/server.mjs   # → http://127.0.0.1:5175
-
-# 플레이어만 띄우기
-node server/server.mjs --port 47120 --dir samples
-# → http://dashcam.localhost:47120/  (녹화: /login-comment?t=4.30&tab=network&sel=n29)
+git clone https://github.com/yeonhub/claude-dashcam
+claude --plugin-dir ./claude-dashcam
 ```
 
-mod로 쓰기: 입력창 위 띠의 **Player**를 누르면 플레이어 앱 창이 열린다. **Off**는 이 세션에서 띠를 끄고, `/dashcam`으로 다시 켠다.
+Then, in that session, ask for a test, for example *"Test the sign-in page with dashcam: the test account, then a wrong password"*. Claude uses the dashcam tools (`mcp__dashcam__*`): it opens the dashcam browser, records one scenario per flow and reports each result. The tools never ask for permission, since the dashcam browser has none of your sign-ins.
 
-## 다음 단계
+Also in the session:
 
-- [ ] 실제 에이전트 작업과 연결: Playwright MCP의 trace/video를 dashcam 형식으로 변환, 또는 녹화기를 MCP 도구로 제공
-- [ ] 녹화가 끝나면 문제 요약을 에이전트 컨텍스트에 넣기
-- [ ] 녹화 위치: 프로젝트의 `.dashcam/recordings/`
+- **The band above the prompt** shows dashcam's state, with three buttons. The state is one of:
+  - *Ready*: how to start a recording, or, once there are some, the last recording with its result and how many failed.
+  - *Recording*: the scenario, the time, and clicks, requests and errors so far.
+  - *Paused*: nothing is recorded in this session.
 
-## 경쟁 / 참고
+  The buttons:
+  - **Pause**: pause or resume recording for this session.
+  - **Player**: open the player in its own window. There is one window per session. If it is already open, dashcam says so. The window stays until you close it, even after the session ends.
+  - **Off**: hide dashcam for this session.
+- **Commands:** `/dashcam` turns the band back on. `/dashcam off`, `/dashcam pause` and `/dashcam resume` do what the buttons do.
 
-- [claude-show-your-work](https://github.com/iamumeransari/claude-show-your-work): Playwright 테스트 녹화를 채팅에서 재생, before/after 비교. 시각 QA 중심이고 콘솔/네트워크는 없음. Ghostty, kitty 전용이고 데스크탑 앱에서는 영상을 꺼둠
-- [Dashcam (dashcam.io)](https://www.producthunt.com/products/dashcam): 사람용 개발자 화면 녹화 (화면 + 로그 + 네트워크 동기화)
-- Playwright Trace Viewer: 같은 종류의 데이터를 보여주는 뷰어
+The player opens on the sample recordings until you have your own.
 
-자세한 아이디에이션 과정은 [../IDEATION.md](../IDEATION.md) 참고.
+## The player
+
+- **Recording list:** grouped by session, like the folders: number, title, Claude's result (✓ pass, ✗ fail, ? unclear) and length, for example `01-2 · Wrong password · ✓ · 0:03`. The result and Claude's note also show in the header.
+- **Video and scrubber:** the scrubber has lanes for actions, network, console and page events. Click or drag anywhere to seek.
+- **"At this moment" card:** the current page, the action and requests in progress, the latest log line, and any problems.
+- **Tabs:** Timeline, Console, Network, Actions, Elements (the DOM at that moment), Application (storage and cookies at that moment, with changes), Performance, Environment.
+- **Network details:** headers, payload, JSON preview, response and timing. Copy any request as cURL, as fetch, or as a summary to paste into Claude.
+- **In sync with the video:** rows after the playhead are dimmed, the current row is highlighted, and the list follows the playhead. Click a row to jump there.
+- **Show in Finder** (or Explorer): opens the current recording's folder.
+- **Shareable addresses:** a link can open a given recording, moment, tab and row, for example `http://dashcam.localhost:47121/2026-12-08_tern-notes-tests_sample01/02-1_add-a-comment_fail?t=3.75&tab=network&sel=n86`.
+- **Settings** (`S`): recording, privacy, player, storage and language. One settings file is shared by every session and window: `~/.dashcam/settings.json`.
+- **Languages:** English and Korean. Pick one in Settings → Player → Language, or follow the system.
+- **Keyboard:**
+
+  | Key | Action |
+  |---|---|
+  | `Space` | Play or pause |
+  | `←` `→` | Back or forward 0.5 s (`Shift`: 2 s) |
+  | `,` `.` | Step one frame |
+  | `J` `K` | Next or previous event in this tab |
+  | `E` | Jump to the next error |
+  | `1`–`8` | Switch tabs |
+  | `/` | Search this tab |
+  | `F` | Follow the playhead |
+  | `S` | Settings |
+  | `?` | Show all shortcuts |
+  | `Esc` | Close details or settings |
+
+## Recording format
+
+Recordings are grouped by Claude session, one folder each:
+
+```
+2026-12-08_tern-notes-tests_sample01/      <date>_<session title>_<short session id>
+  session.json                             session ids, title, project, start time
+  01-1_sign-in-and-sign-out/               <request>-<scenario>_<scenario title>
+  01-2_wrong-password/
+  02-1_add-a-comment_fail/                 "_fail": Claude judged the scenario failed
+    video.mp4                              H.264, opens in any video player
+    recording.json                         everything, for the player
+    console.log  network.har  actions.md   readable copies (HAR opens in Chrome DevTools)
+```
+
+`recording.json` holds the whole recording. Every entry has `t`, the number of seconds since its video started.
+
+| Key | Contents |
+|---|---|
+| `source` | The Claude session, the request (number and text) and the scenario (number, title, result `pass` / `fail` / `unclear`, note) |
+| `video` | File, MIME type, and `offset`, seconds added to every `t` to find the frame |
+| `env` | Viewport, user agent, browser version, platform |
+| `actions` | goto, click, fill (secrets masked), press, waitForURL: selector, start and end, success |
+| `console` | Level, text, source location, arguments |
+| `errors` | Uncaught errors: name, message, stack |
+| `network` | Method, URL, status, request and response headers, request body, response body (text, up to 100 KB), timing, size, remote address, failure reason |
+| `navigations`, `lifecycle` | Page changes, DOMContentLoaded, load |
+| `snapshots` | After each action: DOM (HTML), localStorage, sessionStorage, cookies |
+| `metrics` | About every 250 ms: JS heap, DOM nodes, listeners, layouts |
+| `pageTimings` | For each page load: Navigation Timing and paint |
+
+## Project layout
+
+```
+.claude-plugin/plugin.json   Mod manifest
+hooks/register.tsx           The band, the /dashcam command, the tools' hooks, the request flow, starting the player server and opening its window
+hooks/tools.ts, guide.ts     The dashcam tools Claude calls, and the guide and notes it is given
+hooks/host.ts                Finds or starts the session's browser host and calls it
+host/                        The browser host (one per session, detached): drives Chrome or Edge with playwright-core (vendored in host/vendor/) and records each scenario
+hooks/messages.ts            The band's text in each UI language
+types/index.d.ts             Per-session state contract ($.state)
+server/server.mjs            Local player server (127.0.0.1, no dependencies): serves the player, recordings and settings
+player/                      Web player (no build step, ES modules), with its language packs in player/i18n/
+docs/recording-policy.md     What is recorded, when, and where it is stored
+dev/test-app/                The app the samples are recorded from (development only): a playground of buttons, plus Tern Notes, a sign-in flow with planted bugs
+dev/record/                  Scripts that record the test app into samples/ with the same capture as the host (development only)
+samples/                     Sample recordings shown by the player: two sessions, four recordings
+```
+
+## Development
+
+```bash
+# Run the player on the samples
+node server/server.mjs --port 47120 --dir samples
+# → http://dashcam.localhost:47120/
+
+# Re-record the samples (run npm install in dev/record/ once; needs Google Chrome)
+rm -rf samples/*/
+node dev/record/record-demo.mjs         # Tern Notes tests: 3 recordings
+node dev/record/record-playground.mjs   # Playground tour: 1 recording
+
+# Open the test app and click around
+node dev/test-app/server.mjs   # → http://127.0.0.1:5175 (playground), /notes (Tern Notes)
+# Tern Notes test account: yeon@example.com / hunter2!
+```
+
+Code, comments and docs are in English. Text shown to users comes from the language packs.
+
+## License
+
+MIT

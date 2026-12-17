@@ -1,0 +1,11 @@
+# Add a comment
+# console of 02-1_add-a-comment_fail, times in seconds since the video started
+[   1.374] info    [auth] logged in as Yeon  (http://127.0.0.1:5175/notes/app.js:61)
+[   1.437] debug   [posts] loaded post 42 with 2 comments  (http://127.0.0.1:5175/notes/app.js:74)
+[   3.752] warning [comments] draft not saved locally before posting  (http://127.0.0.1:5175/notes/app.js:91)
+[   3.846] error   Failed to load resource: the server responded with a status of 500 (Internal Server Error)  (http://127.0.0.1:5175/notes/api/posts/42/comments:1)
+[   3.846] error   [comments] failed to post comment: 500 Internal Server Error  (http://127.0.0.1:5175/notes/app.js:99)
+[   3.847] error   Uncaught TypeError: Cannot read properties of undefined (reading 'user')
+            TypeError: Cannot read properties of undefined (reading 'user')
+                at appendComment (http://127.0.0.1:5175/notes/app.js:112:37)
+                at http://127.0.0.1:5175/notes/app.js:105:26

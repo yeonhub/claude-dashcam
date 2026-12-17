@@ -1,0 +1,4 @@
+# Wrong password
+# console of 01-2_wrong-password, times in seconds since the video started
+[   1.405] error   Failed to load resource: the server responded with a status of 401 (Unauthorized)  (http://127.0.0.1:5175/notes/api/login:1)
+[   1.405] warning [auth] login failed: 401  (http://127.0.0.1:5175/notes/app.js:54)

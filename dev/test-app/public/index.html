@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dashcam playground</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <b>dashcam playground</b>
+      <nav>
+        <a href="/" data-route>Home</a>
+        <a href="/settings" data-route>Settings</a>
+        <a href="/items/42" data-route>Item 42</a>
+        <a href="/page2">Page 2 (full load)</a>
+        <a href="/notes">Tern Notes</a>
+        <a href="/page2" target="_blank" id="new-tab">Page 2 (new tab)</a>
+      </nav>
+      <span id="route" class="route"></span>
+    </header>
+
+    <main>
+      <section id="cards" class="cards"></section>
+
+      <aside class="side">
+        <div class="card">
+          <h2>Form</h2>
+          <form id="form" autocomplete="off">
+            <label>Email <input id="email" name="email" type="email" placeholder="you@example.com" /></label>
+            <label>Password <input id="password" name="password" type="password" /></label>
+            <label>Plan
+              <select id="plan" name="plan">
+                <option value="free">Free</option>
+                <option value="pro">Pro</option>
+                <option value="team">Team</option>
+              </select>
+            </label>
+            <label class="row"><input id="agree" name="agree" type="checkbox" /> I agree</label>
+            <button id="form-submit" type="submit">Sign in</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>List <small id="list-count">0</small></h2>
+          <ul id="list" class="list"></ul>
+        </div>
+
+        <div class="card">
+          <h2>Activity</h2>
+          <ol id="activity" class="activity"></ol>
+        </div>
+      </aside>
+    </main>
+
+    <div id="modal" class="modal" hidden>
+      <div class="modal-box">
+        <h2>Modal</h2>
+        <p>Opened at <span id="modal-at"></span>.</p>
+        <button id="modal-close">Close</button>
+      </div>
+    </div>
+
+    <img id="broken-img" alt="" hidden />
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

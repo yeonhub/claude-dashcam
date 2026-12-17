@@ -1,8 +1,10 @@
 {
   "name": "dashcam",
   "version": "0.1.0",
-  "description": "A dashcam for your agent's browser runs: replay the video with every action, console log and network request on one timeline, in a DevTools-style web player you drive from a Claude Code pane.",
-  "author": { "name": "yeonhub" },
+  "description": "A dashcam for your agent's browser runs: replay the video with every action, console log and network request on one timeline, in a DevTools-style web player opened from a band above the prompt.",
+  "author": {
+    "name": "yeonhub"
+  },
   "license": "MIT",
   "types": "./types/index.d.ts"
 }
