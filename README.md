@@ -8,6 +8,8 @@
 
 dashcam is a [Claude Code](https://claude.com/claude-code) mod. Ask Claude to test something in the browser "with dashcam", and dashcam records the run: video, actions, console, network, DOM and storage. You replay it in a DevTools-style web player and click any event to jump the video to that moment.
 
+<img src="docs/media/demo.gif" width="100%" alt="A recorded test replayed in the dashcam player: Claude signs in and adds a comment, the request fails with a 500, and the console errors and the failed request are shown" />
+
 > **Status: early.** Recording works end to end: ask Claude to test something with dashcam, and each scenario lands in `.dashcam/recordings/` and in the player. Not done yet: the session list page, retention cleanup and Windows support for the browser host. The design is in [docs/recording-policy.md](docs/recording-policy.md).
 
 ## How it works
@@ -65,6 +67,8 @@ Also in the session:
 The player opens on the sample recordings until you have your own.
 
 ## The player
+
+<img src="docs/media/player.png" width="100%" alt="The dashcam player: the recording video and scrubber on the left, the Network tab with the failed POST /comments request and its headers on the right" />
 
 - **Recording list:** grouped by session, like the folders: number, title, Claude's result (✓ pass, ✗ fail, ? unclear) and length, for example `01-2 · Wrong password · ✓ · 0:03`. The result and Claude's note also show in the header.
 - **Video and scrubber:** the scrubber has lanes for actions, network, console and page events. Click or drag anywhere to seek.
@@ -136,6 +140,7 @@ types/index.d.ts             Per-session state contract ($.state)
 server/server.mjs            Local player server (127.0.0.1, no dependencies): serves the player, recordings and settings
 player/                      Web player (no build step, ES modules), with its language packs in player/i18n/
 docs/recording-policy.md     What is recorded, when, and where it is stored
+docs/media/                  The demo GIF and screenshot in this README
 dev/test-app/                The app the samples are recorded from (development only): a playground of buttons, plus Tern Notes, a sign-in flow with planted bugs
 dev/record/                  Scripts that record the test app into samples/ with the same capture as the host (development only)
 samples/                     Sample recordings shown by the player: two sessions, four recordings

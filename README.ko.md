@@ -8,6 +8,8 @@
 
 dashcam은 [Claude Code](https://claude.com/claude-code) mod입니다. Claude에게 "대시캠으로" 브라우저에서 테스트해 달라고 하면 그 과정을 녹화합니다. 영상, 동작, 콘솔, 네트워크, DOM, 스토리지가 모두 담깁니다. 녹화는 DevTools 스타일의 웹 플레이어에서 다시 보고, 이벤트를 누르면 영상이 그 순간으로 이동합니다.
 
+<img src="docs/media/demo.gif" width="100%" alt="dashcam 플레이어에서 다시 보는 녹화된 테스트: Claude가 로그인해 댓글을 달고, 요청이 500으로 실패하며, 콘솔 에러와 실패한 요청이 표시됨" />
+
 > **상태: 초기 단계.** 녹화가 처음부터 끝까지 동작합니다. Claude에게 대시캠으로 테스트해 달라고 하면 시나리오마다 `.dashcam/recordings/`와 플레이어에 쌓입니다. 아직 안 된 것: 세션 목록 페이지, 보관 기간 정리, 브라우저 호스트의 Windows 지원. 설계는 [docs/recording-policy.md](docs/recording-policy.md)(영어)에 있습니다.
 
 ## 동작 방식
@@ -65,6 +67,8 @@ claude --plugin-dir ./claude-dashcam
 내 녹화가 생기기 전까지 플레이어는 샘플 녹화를 보여줍니다.
 
 ## 플레이어
+
+<img src="docs/media/player.png" width="100%" alt="dashcam 플레이어: 왼쪽에 녹화 영상과 탐색 막대, 오른쪽에 실패한 POST /comments 요청과 헤더가 열린 네트워크 탭" />
 
 - **녹화 목록**: 폴더처럼 세션별로 묶여 있고 번호, 제목, Claude가 판단한 결과(✓ 성공, ✗ 실패, ? 불확실), 길이를 보여줍니다. 예: `01-2 · Wrong password · ✓ · 0:03`. 결과와 Claude의 메모는 상단에도 표시됩니다.
 - **영상과 탐색 막대**: 동작, 네트워크, 콘솔, 페이지 이벤트 레인이 있습니다. 아무 곳이나 누르거나 끌어서 이동합니다.
@@ -136,6 +140,7 @@ types/index.d.ts             세션 상태 계약 ($.state)
 server/server.mjs            로컬 플레이어 서버 (127.0.0.1, 의존성 없음): 플레이어, 녹화, 설정 제공
 player/                      웹 플레이어 (빌드 없음, ES 모듈). 언어팩은 player/i18n/
 docs/recording-policy.md     무엇을, 언제 녹화하고 어디에 저장하는지
+docs/media/                  이 README의 데모 GIF와 스크린샷
 dev/test-app/                샘플을 녹화하는 테스트 앱 (개발용): 버튼 놀이터와, 버그를 심은 로그인 흐름 Tern Notes
 dev/record/                  호스트와 같은 캡처로 테스트 앱을 녹화해 samples/에 저장하는 스크립트 (개발용)
 samples/                     플레이어가 보여주는 샘플 녹화: 세션 2개, 녹화 4개
